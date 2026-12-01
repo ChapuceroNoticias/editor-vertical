@@ -128,8 +128,10 @@ def actualizar():
         origen = next((d / "app" for d in raices if (d / "app" / "interfaz.py").exists()), None)
         if origen is None:
             raise RuntimeError("el repositorio no trae la carpeta «app»")
+        if (origen / "version.txt").read_text(encoding="utf-8").strip() != nueva:
+            raise RuntimeError("La versión descargada no coincide con la publicada; se reintentará al iniciar")
         for p in origen.rglob("*"):
-            if p.is_file():
+            if p.is_file() and p != origen / "version.txt":
                 dest = APP / p.relative_to(origen)
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(p, dest)
@@ -144,6 +146,7 @@ def actualizar():
             log("Instalando librerías nuevas de la actualización")
             subprocess.run([python_consola(), "-m", "pip", "install", "--no-warn-script-location", "-r",
                             str(APP / "requirements.txt")], creationflags=CONSOLA_NUEVA)
+        (APP / "version.txt").write_text(nueva + "\n", encoding="utf-8")
         log("Actualización lista")
     except Exception as e:
         log(f"No se pudo actualizar (sigo con la versión instalada): {e}")

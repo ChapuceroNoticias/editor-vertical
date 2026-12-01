@@ -3018,9 +3018,15 @@ def crear_app():
     def edi_datos(t: str):
         return JSONResponse(datos_edicion(validar(t)))
 
+    @app.get("/edi/diagnostico_qr")
+    def diagnostico_qr():
+        import hashlib
+        imagen = BASE / "publicidad_qr.png"
+        return {"version": ed.VERSION, "carpeta_activa": str(BASE), "imagen_existe": imagen.is_file(), "sha256": hashlib.sha256(imagen.read_bytes()).hexdigest() if imagen.is_file() else None}
+
     @app.get("/edi/qr_imagen")
     def edi_qr_imagen():
-        return FileResponse(BASE / "publicidad_qr.png")
+        return FileResponse(BASE / "publicidad_qr.png", media_type="image/png", headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"})
 
     @app.post("/edi/qr")
     def edi_qr(d: dict = Body(...)):

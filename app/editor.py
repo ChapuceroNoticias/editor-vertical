@@ -2323,7 +2323,7 @@ def cmd_convertir(args):
     return asegurar_mp4(Path(args.video.strip().strip('"')).resolve())
 
 
-VERSION = "2026-11-26 v1.13.0"
+VERSION = "2026-12-01 v1.13.5"
 
 # Imágenes automáticas: al analizar ya NO se buscan imágenes en internet (el video se arma igual, sin fotos).
 # Las imágenes se agregan después a mano en la pestaña Edición («Agregar imagen aquí», buscar o subir).
@@ -5068,6 +5068,7 @@ def cmd_render(args):
         return salida
     plan = cargar_json(Path(args.trabajo.strip()) / "plan.json")
     if not qr_disponible(plan) or not plan.get("publicidad_qr", True):
+        log(f"Publicidad QR omitida: plantilla={plan.get('plantilla')}, activo={plan.get('publicidad_qr', True)}")
         return salida
     salida = Path(salida)
     datos = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,duration:format=duration", "-of", "json", str(salida)]))
@@ -5075,10 +5076,13 @@ def cmd_render(args):
     dur = float(v.get("duration") or datos["format"]["duration"])
     inicio = max(0, dur - 5)
     tmp = salida.with_name(salida.stem + "_qr_tmp.mp4")
-    filtro = f"[1:v]scale={v['width']}:{v['height']},setsar=1,format=rgba,fade=t=in:st={inicio}:d=0.5:alpha=1[qr];[0:v][qr]overlay=0:0:enable='gte(t,{inicio})':shortest=1[v]"
+    log(f"Publicidad QR: {inicio:.3f} a {dur:.3f} s; imagen={BASE / 'publicidad_qr.png'}")
+    Progreso.paso(0.99, "Aplicando publicidad QR")
+    filtro = f"[1:v]setpts=PTS-STARTPTS,scale={v['width']}:{v['height']},setsar=1,format=rgba,fade=t=in:st={inicio}:d=0.5:alpha=1[qr];[0:v]setpts=PTS-STARTPTS[base];[base][qr]overlay=0:0:enable='gte(t,{inicio})':shortest=1[v]"
     try:
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(salida), "-loop", "1", "-i", str(BASE / "publicidad_qr.png"), "-filter_complex_threads", "1", "-filter_complex", filtro, "-map", "[v]", "-map", "0:a?", "-c:a", "copy", *codificador(args.gpu, plantilla_plan(plan)["salida"]["crf"]), "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(tmp)], check=True)
         tmp.replace(salida)
+        log("Publicidad QR aplicada correctamente")
     finally:
         tmp.unlink(missing_ok=True)
     return salida
