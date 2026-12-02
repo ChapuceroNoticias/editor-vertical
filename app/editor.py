@@ -2323,7 +2323,7 @@ def cmd_convertir(args):
     return asegurar_mp4(Path(args.video.strip().strip('"')).resolve())
 
 
-VERSION = "2026-12-01 v1.14.0"
+VERSION = "2026-12-01 v1.14.1"
 
 # Imágenes automáticas: al analizar ya NO se buscan imágenes en internet (el video se arma igual, sin fotos).
 # Las imágenes se agregan después a mano en la pestaña Edición («Agregar imagen aquí», buscar o subir).
@@ -2894,7 +2894,7 @@ class Subtitulos:
             yc = y_centro0 + li * alto_linea
             base = yc + cap / 2
             for k in linea:
-                if k == wi:
+                if k == wi and cfg.get("color_resalte"):
                     d.rounded_rectangle([x - 6, yc - cap * 0.95, x + anchos[k] + 6, yc + cap * 0.95],
                                         radius=10, fill=hex_rgb(cfg["color_resalte"]))
                 d.text((x - f.getbbox(palabras[k], stroke_width=c)[0], base), palabras[k], font=f, anchor="ls",

@@ -544,7 +544,7 @@ function dibujar() {
     let x = ax + (aw - total) / 2;
     const yc = yc0 + li * alto;
     ln.forEach(k => {
-      if (k === wi) {
+      if (k === wi && st.color_resalte) {
         ctx.fillStyle = hex(st.color_resalte);
         const r = 10 * s, x0 = x - 6 * s, y0 = yc - cap * 0.95, x1 = x + anchos[k] + 6 * s, y1 = yc + cap * 0.95;
         ctx.beginPath();
@@ -569,7 +569,7 @@ function silenciarVivo() {
 }
 // Publicidad QR: última capa, incluso cuando no hay subtítulos activos.
 const qrSubImagen = new Image();
-qrSubImagen.src = "/edi/qr_imagen?v=1.14.0";
+qrSubImagen.src = "/edi/qr_imagen?v=1.14.1";
 function dibujarQRSub() {
   if (!D || !D.qr_disponible || !D.publicidad_qr || !qrSubImagen.naturalWidth) return;
   // Un archivo final ya exportado puede traer el QR incorporado; no duplicarlo.
