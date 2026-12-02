@@ -2323,7 +2323,7 @@ def cmd_convertir(args):
     return asegurar_mp4(Path(args.video.strip().strip('"')).resolve())
 
 
-VERSION = "2026-12-01 v1.13.5"
+VERSION = "2026-12-01 v1.14.0"
 
 # Imágenes automáticas: al analizar ya NO se buscan imágenes en internet (el video se arma igual, sin fotos).
 # Las imágenes se agregan después a mano en la pestaña Edición («Agregar imagen aquí», buscar o subir).
@@ -5059,7 +5059,7 @@ def cmd_difuminar(args):
 
 def qr_disponible(plan):
     nombre = str(plan.get("plantilla", "")).replace("\\", "/").split("/")[-1]
-    return nombre in ("chapucero_vertical.json", "clips_fuera.json", "solo_subtitulos_chapucero.json")
+    return nombre in ("clips_lengua.json", "chapucero_vertical.json", "clips_fuera.json", "solo_subtitulos_chapucero.json")
 
 
 def cmd_render(args):

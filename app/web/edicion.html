@@ -889,7 +889,9 @@ function aParametros(r, e, m) {
 }
 
 // ---------- vista previa armada (igual que el render, sin el movimiento de las fotos) ----------
+let capturaOriginal = null, capturaImagenes = null, capturaTiempo = null;
 function imagenMomento(m, k) {
+  if (capturaImagenes) return capturaImagenes[m + "_" + k] || null;
   const clave = m + "_" + k + "_" + version;
   if (!imagenes[clave]) { imagenes[clave] = new Image(); imagenes[clave].src = `/mov/img?t=${encodeURIComponent(T)}&n=${m + 1}&k=${k}&v=${version}`; }
   const im = imagenes[clave];
@@ -903,19 +905,21 @@ function cubrir(src, sw, sh, dx, dy, dw, dh) {
 const lienzoDif = document.createElement("canvas"), dctx = lienzoDif.getContext("2d");
 let difClave = null;
 function fuenteDifuminada() {
-  const t = ahoraO(), activos = (E && E.difuminar || []).filter(x => x.inicio <= t && t < x.fin);
-  if (!activos.length || !video.videoWidth) return video;
-  const clave = video.currentTime + "|" + JSON.stringify(activos.map(x => x.caja));
+  const src = capturaOriginal || video;
+  const vw = capturaOriginal ? src.naturalWidth : video.videoWidth, vh = capturaOriginal ? src.naturalHeight : video.videoHeight;
+  const t = capturaTiempo ?? ahoraO(), activos = (E && E.difuminar || []).filter(x => x.inicio <= t && t < x.fin);
+  if (!activos.length || !vw) return src;
+  const clave = (capturaOriginal ? "captura:" + t : video.currentTime) + "|" + JSON.stringify(activos.map(x => x.caja));
   if (clave === difClave) return lienzoDif;
-  if (lienzoDif.width !== video.videoWidth) { lienzoDif.width = video.videoWidth; lienzoDif.height = video.videoHeight; }
-  const k = video.videoWidth / E.video.ancho;
-  dctx.filter = "none"; dctx.drawImage(video, 0, 0);
+  if (lienzoDif.width !== vw || lienzoDif.height !== vh) { lienzoDif.width = vw; lienzoDif.height = vh; }
+  const k = vw / E.video.ancho;
+  dctx.filter = "none"; dctx.drawImage(src, 0, 0);
   for (const x of activos) {
     const [rx, ry, rw, rh] = x.caja.map(v => v * k), m = Math.max(3, Math.min(rw, rh) * 0.25);
     dctx.save();
     dctx.beginPath(); dctx.rect(rx - m / 2, ry - m / 2, rw + m, rh + m); dctx.clip();
     dctx.filter = `blur(${Math.max(4, rh * 0.22).toFixed(1)}px)`;
-    dctx.drawImage(video, 0, 0);
+    dctx.drawImage(src, 0, 0);
     dctx.restore();
   }
   dctx.filter = "none";
@@ -932,7 +936,7 @@ function deVideoTope(r, region, dx, dy, dw, dh) {   // igual que recortar_person
   deVideo(x, ry, w, real, dx, dy + dh - hr, dw, hr);
 }
 function deVideo(x, y, w, h, dx, dy, dw, dh) {
-  const k = fuenteProxy ? fuenteProxy.ancho / E.video.ancho : 1;   // la copia ligera es más chica
+  const k = capturaOriginal ? capturaOriginal.naturalWidth / E.video.ancho : (fuenteProxy ? fuenteProxy.ancho / E.video.ancho : 1);   // la copia ligera es más chica
   try { pctx.drawImage(fuenteDifuminada(), x * k, y * k, w * k, h * k, dx, dy, dw, dh); } catch (err) {}
 }
 // la ventana del video en el recuadro: si tiene otra forma (recuadro libre) se ve COMPLETA, con la misma imagen
@@ -1051,7 +1055,7 @@ function dibujarEncajado(r, ax, ay, aw, ah, s) {   // como encajar_completo() de
   deVideo(rx, ry, rw, rh, ax + (aw - pw) / 2, ay + top + (h2 - ph) / 2, pw, ph);
   pctx.restore();
 }
-const qrImagen = new Image(); qrImagen.src = "/edi/qr_imagen?v=1.13.5";
+const qrImagen = new Image(); qrImagen.src = "/edi/qr_imagen?v=1.14.0";
 function componer(t, e, v) {
   const W = previa.width, H = previa.height, s = W / E.salida[0];
   pctx.fillStyle = "#000"; pctx.fillRect(0, 0, W, H);
@@ -1113,7 +1117,7 @@ function componer(t, e, v) {
   dibujarCortinilla(pctx, t, W, H);
   if (tituloImg && tituloImg.complete && tituloImg.naturalWidth && (E.estilo !== "motivacional" || t < E.armado.titulo_fin))
     pctx.drawImage(tituloImg, 0, 0, W, H);
-  dibujarSelSticker(pctx, t, W, H);
+  if (!capturaOriginal) dibujarSelSticker(pctx, t, W, H);
   if (X.qr_disponible && X.publicidad_qr && qrImagen.naturalWidth) {
     const inicio = Math.max(0, durE()-5), alpha = Math.max(0, Math.min(1,(aEditado(t)-inicio)/0.5));
     if(alpha>0) { pctx.save(); pctx.globalAlpha=alpha; pctx.drawImage(qrImagen,0,0,W,H); pctx.restore(); }
@@ -3104,12 +3108,41 @@ async function iniciar() {
   iniciarAudio();
   iniciarTrans();
   iniciarDeslizador();
-  $("b_captura").onclick = () => {
-    video.pause();
-    const a = document.createElement("a");
-    a.href = `/edi/captura_descarga?t=${encodeURIComponent(T)}&tiempo=${aOriginal(ahoraE()).toFixed(3)}`;
-    a.download = ""; document.body.appendChild(a); a.click(); a.remove();
-    estado("Descargando la captura… (queda en tu carpeta de Descargas)", "ok");
+  $("b_captura").onclick = async () => {
+    if (X.plantilla_nombre !== "tiktok_motivacional") {
+      video.pause(); const a = document.createElement("a");
+      a.href = `/edi/captura_descarga?t=${encodeURIComponent(T)}&tiempo=${aOriginal(ahoraE()).toFixed(3)}`;
+      a.download = ""; document.body.appendChild(a); a.click(); a.remove(); return;
+    }
+    const b = $("b_captura"); b.disabled = true; video.pause();
+    const t = ahoraO(), proyecto = T, token = encodeURIComponent(T);
+    const cargarImagen = url => new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = () => reject(new Error("No se pudo cargar una capa de la captura")); im.src = url; });
+    try {
+      estado("Preparando captura en resolución completa…", "pend");
+      const e = muestra(t), v = ventanaActual(t, e), vp = ventanaPActual(t, pvEn(t));
+      const original = await cargarImagen(`/edi/fotograma_original?t=${token}&tiempo=${t}`);
+      const titulo = E.titulo && t < E.armado.titulo_fin ? await cargarImagen(`/enc/titulo?t=${token}&completa=true&v=${version}`) : null;
+      const fotos = {};
+      if (e.tipo === "imagen" && e.ex[0] >= 0) {
+        const i = e.ex[0], m = E.armado.momentos[i];
+        if (m) { const dur = Math.max(0.1,(aEditado(m.fin)-aEditado(m.inicio))/m.n); const k = Math.min(m.n-1,Math.max(0,Math.floor((aEditado(t)-aEditado(m.inicio))/dur))); fotos[i+"_"+k] = await cargarImagen(`/mov/img?t=${token}&n=${i+1}&k=${k}&completa=true`); }
+      }
+      if (T !== proyecto) throw new Error("Cambió el proyecto durante la captura");
+      const cv = document.createElement("canvas"); [cv.width,cv.height] = E.salida;
+      const anterior = [previa,pctx,tituloImg,vpActual];
+      try {
+        capturaOriginal = original; capturaTiempo = t; capturaImagenes = fotos;
+        previa = cv; pctx = cv.getContext("2d"); tituloImg = titulo; vpActual = vp;
+        componer(t,e,v || {r:[0,0,1,1]});
+      } finally {
+        [previa,pctx,tituloImg,vpActual] = anterior; capturaOriginal = null; capturaTiempo = null; capturaImagenes = null; difClave = null;
+      }
+      const blob = await new Promise(resolve => cv.toBlob(resolve,"image/png"));
+      if (!blob) throw new Error("No se pudo crear el PNG");
+      const url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = `Captura_${Math.round(t*1000)}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url),30000);
+      estado("Captura descargada en resolución completa", "ok");
+    } catch(err) { estado(err.message || "Error al tomar captura", "err"); } finally { b.disabled = false; }
   };
   $("seg_cortar").onclick = segCortar; $("seg_copiar").onclick = segCopiar; $("seg_pegar").onclick = segPegar;
   $("seg_duplicar").onclick = segDuplicar; $("seg_quitar").onclick = segQuitar;

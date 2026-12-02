@@ -110,6 +110,7 @@ def cargar(trabajo):
 
 ESTILOS = {
     "Clips Chapuceros": "plantillas/chapucero_vertical.json",
+    "Clips Lengua": "plantillas/clips_lengua.json",
     "Tiktoks Motivacionales": "plantillas/tiktok_motivacional.json",
     "Tiktoks Yair": "plantillas/tiktok_yair.json",
     "Tiktoks Gaby": "plantillas/tiktok_gaby.json",
@@ -2213,7 +2214,7 @@ def _quitar_prefijo(titulo, prefijo):
 
 
 # estilos que se guardan con la nomenclatura (número, programa, editor - título); los demás, solo con el título
-CON_NOMENCLATURA = ("chapucero_vertical", "clips_fuera", "solo_subtitulos_chapucero")
+CON_NOMENCLATURA = ("clips_lengua", "chapucero_vertical", "clips_fuera", "solo_subtitulos_chapucero")
 
 
 def nombre_final(plan):
@@ -2670,13 +2671,14 @@ def crear_app():
         return JSONResponse(datos_momento(validar(t), n))
 
     @app.get("/mov/img")
-    def imagen(t: str, n: int, k: int):
+    def imagen(t: str, n: int, k: int, completa: bool = False):
         plan, _ = cargar(validar(t))
-        img = imagen_vista(plan["momentos"][n - 1]["imagenes"][k], 1400)
+        ruta_img = plan["momentos"][n - 1]["imagenes"][k]
+        img = ed.leer_img(ruta_img) if completa else imagen_vista(ruta_img, 1400)
         if img is None:
             raise HTTPException(404, "No pude leer la imagen")
-        ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 90])
-        return Response(buf.tobytes(), media_type="image/jpeg")
+        ok, buf = cv2.imencode(".png" if completa else ".jpg", img, [] if completa else [cv2.IMWRITE_JPEG_QUALITY, 90])
+        return Response(buf.tobytes(), media_type="image/png" if completa else "image/jpeg")
 
     @app.post("/mov/guardar")
     def guardar(d: dict = Body(...)):
@@ -2963,7 +2965,7 @@ def crear_app():
         return estado_proxy(validar(t))
 
     @app.get("/enc/titulo")
-    def enc_titulo(t: str):
+    def enc_titulo(t: str, completa: bool = False):
         """Capa del título (PNG transparente del tamaño de la salida) para la vista previa."""
         plan, _ = cargar(validar(t))
         pl = plantilla(plan)
@@ -2987,7 +2989,8 @@ def crear_app():
         capa = np.zeros((H, W, 4), np.uint8)
         capa[y0:y1, x0:x1, :3] = bgr.astype(np.uint8)
         capa[y0:y1, x0:x1, 3] = (alpha[:, :, 0] * 255).astype(np.uint8)
-        capa = cv2.resize(capa, (W // 2, H // 2), interpolation=cv2.INTER_AREA)
+        if not completa:
+            capa = cv2.resize(capa, (W // 2, H // 2), interpolation=cv2.INTER_AREA)
         ok, buf = cv2.imencode(".png", capa)
         return Response(buf.tobytes(), media_type="image/png", headers={"Cache-Control": "no-store"})
 
@@ -3036,6 +3039,28 @@ def crear_app():
         guardar_plan(t, plan)
         return {"ok": True}
 
+    avisos_lock = threading.Lock()
+    avisos_path = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "EditorVertical" / "avisos_revision_leidos.json"
+
+    def avisos_leidos():
+        if not avisos_path.exists():
+            return set()
+        return set(ed.cargar_json(avisos_path))
+
+    @app.post("/edi/avisos_revision/entendido")
+    def edi_aviso_entendido(d: dict = Body(...)):
+        ident = d.get("id")
+        if not isinstance(ident, str) or not ident or len(ident) > 1024:
+            raise HTTPException(400, "Aviso inválido")
+        with avisos_lock:
+            leidos = avisos_leidos()
+            leidos.add(ident)
+            avisos_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = avisos_path.with_suffix(".tmp")
+            ed.guardar_json(tmp, sorted(leidos))
+            tmp.replace(avisos_path)
+        return {"ok": True}
+
     @app.get("/edi/avisos_revision")
     def edi_avisos_revision():
         avisos = []
@@ -3050,7 +3075,9 @@ def crear_app():
                     "estado": r["estado"], "nota": r.get("nota", "")})
             except Exception:
                 continue
-        return {"avisos": avisos}
+        with avisos_lock:
+            leidos = avisos_leidos()
+        return {"avisos": [a for a in avisos if a["id"] not in leidos]}
 
     @app.post("/edi/audio_tramos")
     def edi_audio_tramos(d: dict = Body(...)):
@@ -3201,6 +3228,24 @@ def crear_app():
         t = validar(form.get("t"))
         archivos = [(f.filename, await f.read()) for f in form.getlist("archivos") if hasattr(f, "read")]
         return _ok(lambda: guardar_subidas(t, int(form.get("i")), archivos, form.get("reemplazar") == "1"))
+
+    @app.get("/edi/fotograma_original")
+    def edi_fotograma_original(t: str, tiempo: float):
+        plan, _ = cargar(validar(t))
+        info = plan["info"]
+        fps = float(info["fps"])
+        indice = max(0, min(int(tiempo * fps + 0.0001), int(info["cuadros"] or 1) - 1))
+        lector = ed.Lector(plan["video"], info, indice, indice + 1)
+        try:
+            ok, frame = lector.read()
+            if not ok:
+                raise HTTPException(500, "No se pudo leer el fotograma original")
+            ok, buf = cv2.imencode(".png", frame)
+            if not ok:
+                raise HTTPException(500, "No se pudo codificar el fotograma")
+            return Response(buf.tobytes(), media_type="image/png", headers={"Cache-Control": "no-store"})
+        finally:
+            lector.release()
 
     @app.get("/edi/captura_descarga")
     def edi_captura_descarga(t: str, tiempo: float):
@@ -3946,7 +3991,9 @@ AYUDA_LATERAL = """
 
 TEMA_JS = """() => {
   document.body.classList.add('dark');
-  const vistosRevision = new Set(JSON.parse(sessionStorage.getItem('avisosRevisionV2') || '[]'));
+  const vistosRevision = new Set();
+  const canalRevision = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('editorRevision') : null;
+  if (canalRevision) canalRevision.onmessage = e => { vistosRevision.add(e.data); const f = document.querySelector('#alertaRevision'); if (f && f.dataset.aviso === e.data) f.remove(); };
   let consultandoRevision = false;
   async function avisosRevision() {
     if (consultandoRevision || document.querySelector('#alertaRevision')) return;
@@ -3956,13 +4003,17 @@ TEMA_JS = """() => {
       const d = await r.json();
       const a = d.avisos.find(x => !vistosRevision.has(x.id));
       if (!a) return;
-      const fondo = document.createElement('div'); fondo.id = 'alertaRevision';
+      const fondo = document.createElement('div'); fondo.id = 'alertaRevision'; fondo.dataset.aviso = a.id;
       fondo.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#000a;display:grid;place-items:center';
       const caja = document.createElement('div'); caja.style.cssText = 'background:#202024;color:white;padding:28px;border-radius:12px;width:min(520px,90vw);white-space:pre-wrap';
       const h = document.createElement('h2'); h.textContent = a.estado === 'aprobado' ? '✔ Listo para renderizar' : '⚠ Cambios solicitados';
       const p = document.createElement('p'); p.textContent = 'Título: '+a.titulo+'\\nVideo: '+a.video+'\\n'+(a.nota || 'Proyecto aprobado por el revisor.');
       const b = document.createElement('button'); b.textContent = 'Entendido'; b.style.cssText = 'padding:10px 20px;background:#E5252A;color:white;border-radius:6px';
-      b.onclick = () => { vistosRevision.add(a.id); sessionStorage.setItem('avisosRevisionV2',JSON.stringify([...vistosRevision])); fondo.remove(); avisosRevision(); };
+      b.onclick = async () => { b.disabled = true; try {
+        const r = await fetch('/edi/avisos_revision/entendido', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:a.id})});
+        if (!r.ok) throw new Error('No se pudo guardar');
+        vistosRevision.add(a.id); if (canalRevision) canalRevision.postMessage(a.id); fondo.remove(); avisosRevision();
+      } catch(e) { b.disabled = false; b.textContent = 'Reintentar · no se guardó'; } };
       caja.append(h,p,b); fondo.append(caja); document.body.append(fondo);
     } catch(e) {} finally { consultandoRevision = false; }
   }
