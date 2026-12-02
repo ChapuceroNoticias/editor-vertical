@@ -2323,7 +2323,7 @@ def cmd_convertir(args):
     return asegurar_mp4(Path(args.video.strip().strip('"')).resolve())
 
 
-VERSION = "2026-12-02 v1.14.4"
+VERSION = "2026-12-02 v1.14.5"
 
 # Imágenes automáticas: al analizar ya NO se buscan imágenes en internet (el video se arma igual, sin fotos).
 # Las imágenes se agregan después a mano en la pestaña Edición («Agregar imagen aquí», buscar o subir).
@@ -2581,7 +2581,7 @@ def _cmd_analizar(args):
 
     if args.transcripcion:
         palabras = cargar_json(args.transcripcion)
-    elif solo_pausas or args.sin_subtitulos or not info["audio"]:
+    elif args.sin_subtitulos or not info["audio"]:
         palabras = []
     else:
         palabras = transcribir(video, args.whisper_modelo, args.dispositivo)
@@ -2612,7 +2612,7 @@ def _cmd_analizar(args):
     Progreso.paso(0.49, "Recortando pausas")
     cortes = [] if args.sin_cortes else calcular_cortes(video, info, proy, {**pl.get("cortes", {}), **({"activar": True} if solo_pausas else {})})
     cortes = respetar_transiciones(cortes, transiciones)
-    Progreso.paso(0.50, "Entendiendo el tema del video")
+    Progreso.paso(0.50, "Preparando subtítulos" if solo_pausas else "Entendiendo el tema del video")
 
     auto_img = not solo_pausas and (IMAGENES_AUTOMATICAS or bool(args.imagenes))
     ia = None if solo_pausas or args.sin_ia else IA(args.url_ollama, args.modelo_ollama,
@@ -2653,7 +2653,6 @@ def _cmd_analizar(args):
         "difuminar": difuminar,
         "transiciones_camara": transiciones,
         **({"ligero": True} if ligero else {}),
-        **({"transcripcion_pendiente": True} if solo_pausas and not args.transcripcion and not args.sin_subtitulos else {}),
         "_ayuda": ("Puedes editar: 'proyeccion' (borrar o cambiar inicio/fin), 'momentos' (inicio, fin, "
                    "estilo dividida|completa, imagenes: rutas), 'cortes' (borrar los que no quieras) "
                    "y volver a correr 'render'. O usa interfaz.py para pedirlo por chat."),
