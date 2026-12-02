@@ -67,6 +67,9 @@
   .pantalla.sobre-sub, .pantalla.sobre-sub *, .pantalla.arrastrando, .pantalla.arrastrando * { cursor: ns-resize !important; }
   .encabezado { display: grid; grid-template-columns: 30px 86px 86px 1fr 118px 26px 22px 28px; gap: 6px; padding: 6px 10px;
     font-size: 12px; color: var(--suave); font-weight: 600; border-bottom: 1px solid var(--borde); }
+  #qr_solo_bar { align-self: stretch; display: flex; justify-content: flex-start; flex-shrink: 0; }
+  #qr_solo_bar[hidden] { display: none; }
+  #qr_solo_bar label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 </style>
 <link rel="stylesheet" href="/app/grafito.css">
 <style>
@@ -147,6 +150,7 @@
 <body>
 <div class="app">
   <div class="izq">
+    <div id="qr_solo_bar" hidden><label><input type="checkbox" id="qr_solo_activo" checked> Publicidad QR</label></div>
     <div class="pantalla" id="pantalla">
       <video id="video" controls playsinline preload="auto"></video>
       <canvas id="armado"></canvas>
@@ -183,6 +187,7 @@
         <input type="search" id="buscar" placeholder="Buscar en los subtítulos" aria-label="Buscar en los subtítulos"></label>
       <button class="btn" id="silenciar_marcados" hidden title="Silencia (o quita el silencio de) todos los subtítulos marcados ☑">🔇 Silenciar marcados</button>
       <button class="btn" id="desmarcar" hidden title="Quita la marca ☑ de todos los subtítulos marcados">☐ Desmarcar todos <b id="n_marcados"></b></button>
+      <button class="btn" id="generar_subs" hidden>Generar subtítulos</button>
       <button class="btn" id="descartar" disabled>Descartar</button>
       <button class="btn prim" id="guardar" disabled>Guardar subtítulos</button>
       <div id="estado"></div>
@@ -569,7 +574,23 @@ function silenciarVivo() {
 }
 // Publicidad QR: última capa, incluso cuando no hay subtítulos activos.
 const qrSubImagen = new Image();
-qrSubImagen.src = "/edi/qr_imagen?v=1.14.2";
+qrSubImagen.src = "/edi/qr_imagen?v=1.14.4";
+function sincronizarQRSolo() {
+  $("qr_solo_bar").hidden = REVISOR || !D || !D.solo || !D.qr_disponible;
+  if (D && !$("qr_solo_activo").disabled) $("qr_solo_activo").checked = D.publicidad_qr !== false;
+}
+$("qr_solo_activo").onchange = async () => {
+  const b = $("qr_solo_activo"), activo = b.checked;
+  b.disabled = true;
+  try {
+    const r = await fetch("/edi/qr", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({t:T, activo})});
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw Error(d.detail || "No se pudo guardar la publicidad");
+    D.publicidad_qr = activo;
+    estado("Publicidad QR " + (activo ? "activada" : "desactivada"), "ok");
+  } catch(e) { estado(e.message, "err"); }
+  finally { b.disabled = false; sincronizarQRSolo(); }
+};
 function dibujarQRSub() {
   if (!D || !D.qr_disponible || !D.publicidad_qr || !qrSubImagen.naturalWidth) return;
   // Un archivo final ya exportado puede traer el QR incorporado; no duplicarlo.
@@ -1021,7 +1042,7 @@ function refrescarTitulo(d) {
 async function revisarCambiosEdicion() {
   try {
     const d = await (await fetch(`/sub/datos?t=${encodeURIComponent(T)}`)).json();
-    if (D) { D.publicidad_qr = d.publicidad_qr; D.qr_disponible = d.qr_disponible; }
+    if (D && !$("qr_solo_activo").disabled) { D.publicidad_qr = d.publicidad_qr; D.qr_disponible = d.qr_disponible; sincronizarQRSolo(); }
     if (D && d.titulo_firma !== D.titulo_firma) refrescarTitulo(d);
     if (D && (d.previa_v !== D.previa_v || d.firma_cortes !== D.firma_cortes)) {
       if (!hayCambios()) { location.reload(); return true; }
@@ -1199,7 +1220,9 @@ async function refrescarTituloVivo() {
   try { refrescarTitulo(await (await fetch(`/sub/datos?t=${encodeURIComponent(T)}`, { cache: "no-store" })).json()); } catch (e) {}
 }
 function desdeDatos(d) {
+  $("generar_subs").hidden = REVISOR || !d.transcripcion_pendiente;
   D = d;
+  sincronizarQRSolo();
   if (REVISOR && !D.solo && document.activeElement !== $("titulo_txt")) {
     tituloGuardado = (D.titulo_texto || "").trim();
     $("titulo_txt").value = tituloGuardado;
@@ -1219,6 +1242,7 @@ function desdeDatos(d) {
   actualizarBotones();
 }
 
+$("generar_subs").onclick=async()=>{const b=$("generar_subs");b.disabled=true;estado("Generando subtítulos…","pend");try{const r=await fetch("/sub/transcribir",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({t:T})});const d=await r.json();if(!r.ok)throw Error(d.detail||"Error de transcripción");desdeDatos(d.datos);estado("Subtítulos generados","ok");}catch(e){estado(e.message,"err");}finally{b.disabled=false;}};
 async function cargar() {
   const r = await fetch(`/sub/datos?t=${encodeURIComponent(T)}`);
   desdeDatos(await r.json());

@@ -2120,7 +2120,6 @@ def integrar_sugerencias(d):
 
 def datos_frag(nombre):
     v, d = carpeta_frag(nombre)
-    integrar_sugerencias(d)
     datos = leer_frag(d)
     tp = d / "transcripcion.json"
     pausas = []
@@ -2129,7 +2128,7 @@ def datos_frag(nombre):
         pausas = [round((a["f"] + b["i"]) / 2, 2) for a, b in zip(pal, pal[1:]) if b["i"] - a["f"] >= 0.35]
     return {"video": v.name, "mp4": v.suffix.lower() in (".mp4", ".webm", ".m4v"), "duracion": ed.duracion_video(v),
             "fragmentos": datos["fragmentos"], "estilo": datos.get("estilo", "Clips Chapuceros"),
-            "estilos": list(ESTILOS), "pausas": pausas, "transcrito": tp.exists(), "sugerir": estado_sugerir(d),
+            "estilos": list(ESTILOS), "pausas": pausas, "transcrito": tp.exists(), 
             "gpu": GPU_INICIAL}
 
 
@@ -2154,6 +2153,8 @@ def guardar_frag(nombre, lista, estilo=None):
                            "titulo": str(f.get("titulo", ""))[:120], "estilo": f.get("estilo") or base.get("estilo") or "Clips Chapuceros",
                            "marcado": bool(f.get("marcado", True)), "sugerido": bool(f.get("sugerido", base.get("sugerido", False))),
                            "grupo": int(g) if isinstance(g, (int, float)) and g > 0 else None})
+            if base.get("estado") == "listo" and (abs(float(base.get("inicio", a))-a)>0.001 or abs(float(base.get("fin", b))-b)>0.001 or base.get("grupo") != nuevos[-1].get("grupo")):
+                nuevos[-1].update(estado="pendiente", trabajo=None, detalle="")
             if not nuevos[-1]["grupo"]:
                 nuevos[-1].pop("grupo")
         # un grupo de un solo fragmento ya no es grupo
@@ -2252,8 +2253,7 @@ def _estado_varios(d, fids, **cambios):
 
 
 def trabajador_cola():
-    """Corta y analiza los fragmentos en cola, uno tras otro (en segundo plano). Un GRUPO de fragmentos
-    (Ctrl+G en Video largo) se une en un solo video, en orden, y se analiza como uno solo."""
+    """Exporta los fragmentos en cola; une los grupos sin analizar ni crear trabajos."""
     while True:
         nombre, fids, gpu = _COLA.get()
         fids = list(fids) if isinstance(fids, (list, tuple)) else [fids]
@@ -2276,43 +2276,7 @@ def trabajador_cola():
             else:
                 ed.unir_fragmentos(v, [(p["inicio"], p["fin"]) for p in partes], salida)
             registrar(f"   cortado: {salida.name}")
-            # la transcripción del video largo se reutiliza (no se vuelve a transcribir); en un grupo, cada pedazo
-            # se recorre a su lugar en el video unido
-            cmd_extra = []
-            tp = d / "transcripcion.json"
-            if tp.exists():
-                todas = ed.cargar_json(tp)
-                pal, desp = [], 0.0
-                for p in partes:
-                    pal += [{"p": w["p"], "i": round(w["i"] - p["inicio"] + desp, 3), "f": round(w["f"] - p["inicio"] + desp, 3)}
-                            for w in todas if p["inicio"] - 0.05 <= w["i"] and w["f"] <= p["fin"] + 0.05]
-                    desp += p["fin"] - p["inicio"]
-                tf = d / f"parte{partes[0]['id']:02d}_transcripcion.json"
-                ed.guardar_json(tf, pal)
-                cmd_extra = ["--transcripcion", str(tf)]
-            _estado_varios(d, fids, estado="analizando", salida=str(salida))
-            plantilla_est = str(BASE / ESTILOS.get(estilo, ESTILOS["Clips Chapuceros"]))
-            # sin pre-acomodo: solo limpieza de pausas y subtítulos (Nacho y la pantalla se acomodan a mano)
-            cmd = [sys.executable, str(BASE / "editor.py"), "analizar", str(salida), "--titulo", titulo,
-                   "--plantilla", plantilla_est, "--vista-previa", "--ligero", *cmd_extra] + \
-                  (["--solo-gpu", "--dispositivo", "cuda"] if gpu else [])
-            final = None
-            for _html, fin in correr(cmd):
-                if fin is not None:
-                    final = fin
-            if final and final.get("ok"):
-                try:   # de dónde salió (para «Lo aprendido»)
-                    pt = Path(final["trabajo"]) / "plan.json"
-                    plan = ed.cargar_json(pt)
-                    plan["origen_video_largo"] = {"video": v.name, "tramos": [[p["inicio"], p["fin"]] for p in partes]}
-                    ed.guardar_json(pt, plan)
-                except Exception:
-                    pass
-                _estado_varios(d, fids, estado="listo", trabajo=final.get("trabajo"), detalle="")
-            elif final and final.get("cancelado"):
-                _estado_varios(d, fids, estado="cancelado", detalle="Cancelado")
-            else:
-                _estado_varios(d, fids, estado="error", detalle="El análisis falló (mira el Registro)")
+            _estado_varios(d, fids, estado="listo", salida=str(salida), trabajo=None, detalle="")
         except Exception as e:
             try:
                 if d is not None:
@@ -2345,10 +2309,6 @@ def mandar_a_editar(nombre, ids, gpu):
     for miembros in trabajos:
         _estado_varios(d, miembros, estado="en cola", detalle="")
         _COLA.put((nombre, tuple(miembros), gpu))
-    try:   # lo que se eligió y lo que se descartó (para «Lo aprendido»)
-        aprendizaje.observar_video_largo(d, v.name, ed)
-    except Exception as e:
-        registrar(f"⚠ No pude aprender de este video largo: {e}")
     return len(trabajos)
 
 
@@ -2457,7 +2417,7 @@ def datos_subtitulos(t):
                 diseno.append([te, lay])
     return {
         "publicidad_qr": plan.get("publicidad_qr", True), "qr_disponible": ed.qr_disponible(plan),
-        "grupos": grupos, "modo": modo, "diseno": diseno, "areas": areas,
+        "grupos": grupos, "modo": modo, "transcripcion_pendiente": bool(plan.get("transcripcion_pendiente")), "diseno": diseno, "areas": areas,
         # con qué tramos quitados se calcularon estos tiempos (si cambian en Edición, la pestaña se pone al día)
         "cortes": [{"inicio": c["inicio"], "fin": c["fin"], **({"manual": True} if c.get("manual") else {})} for c in cs],
         "firma_cortes": ed.firma_cortes(plan),
@@ -2877,6 +2837,23 @@ def crear_app():
         plan, _ = cargar(validar(t))
         f = ed.ruta(plantilla(plan)["subtitulos"]["fuente"])
         return FileResponse(f, media_type="font/otf" if str(f).lower().endswith(".otf") else "font/ttf")
+
+    @app.post("/sub/transcribir")
+    def sub_transcribir(d: dict = Body(...)):
+        t = validar(d.get("t"))
+        plan, _ = cargar(t)
+        if not plan.get("transcripcion_pendiente"):
+            return {"ok": True, "datos": datos_subtitulos(t)}
+        try:
+            ed.cargar_aprendido()
+            palabras = ed.transcribir(plan["video"], os.environ.get("WHISPER_MODELO") or "large-v3", "auto") if plan["info"].get("audio") else []
+        except (Exception, SystemExit) as e:
+            raise HTTPException(500, str(e))
+        plan, _ = cargar(t)
+        ed.guardar_json(Path(t) / "transcripcion.json", palabras)
+        plan["transcripcion_pendiente"] = False
+        ed.guardar_json(Path(t) / "plan.json", plan)
+        return {"ok": True, "datos": datos_subtitulos(t)}
 
     @app.post("/sub/guardar")
     def sub_guardar(d: dict = Body(...)):
@@ -3387,23 +3364,6 @@ def crear_app():
     def frag_guardar(d: dict = Body(...)):
         datos = _ok(lambda: guardar_frag(d["v"], d.get("fragmentos", []), d.get("estilo")))
         return {"ok": True, "fragmentos": datos["fragmentos"]}
-
-    @app.post("/frag/sugerir")
-    def frag_sugerir(d: dict = Body(...)):
-        v, carpeta = _ok(lambda: carpeta_frag(d["v"]))
-        carpeta.mkdir(parents=True, exist_ok=True)
-        proc = _SUGERIR.get(str(carpeta))
-        if proc is not None and proc.poll() is None:
-            return {"ok": True, "mensaje": "Ya está trabajando"}
-        (carpeta / "sugerencias.json").unlink(missing_ok=True)
-        cmd = [sys.executable, str(BASE / "editor.py"), "sugerir", str(v), "--carpeta", str(carpeta),
-               "--min-seg", str(d.get("min_seg", 30)), "--max-seg", str(d.get("max_seg", 120))] + \
-              (["--solo-gpu", "--dispositivo", "cuda"] if d.get("gpu") else [])
-        log = open(carpeta / "sugerir.log", "w", encoding="utf-8")
-        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
-        _SUGERIR[str(carpeta)] = lanzar(cmd, cwd=str(BASE), env=env, stdout=log, stderr=subprocess.STDOUT)
-        registrar(f"▶ Video largo «{v.name}»: buscando clips (transcripción + temas)")
-        return {"ok": True}
 
     @app.post("/frag/mandar")
     def frag_mandar(d: dict = Body(...)):
@@ -4249,7 +4209,7 @@ def construir():
 
                     # ---------- Video largo ----------
                     with gr.Tab("Video largo", id="largo"):
-                        gr.HTML('<iframe src="/frag/editor" style="width:100%;height:1750px;border:0;'
+                        gr.HTML('<iframe src="/frag/editor" style="width:100%;height:calc(100vh - 110px);min-height:540px;border:0;'
                                 'background:#0B0B0D"></iframe>')
 
                     # ---------- Lo aprendido ----------

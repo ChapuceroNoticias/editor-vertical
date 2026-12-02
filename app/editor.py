@@ -2323,7 +2323,7 @@ def cmd_convertir(args):
     return asegurar_mp4(Path(args.video.strip().strip('"')).resolve())
 
 
-VERSION = "2026-12-02 v1.14.2"
+VERSION = "2026-12-02 v1.14.4"
 
 # Imágenes automáticas: al analizar ya NO se buscan imágenes en internet (el video se arma igual, sin fotos).
 # Las imágenes se agregan después a mano en la pestaña Edición («Agregar imagen aquí», buscar o subir).
@@ -2373,12 +2373,12 @@ def cara_promedio(video, info, n=12):
     return [float(v) for v in np.median(a, axis=0)]
 
 
-def tomas_ligeras(video):
+def tomas_ligeras(video, detectar_cara=True):
     """Una sola toma «Nacho a pantalla completa» con el encuadre centrado en su cara (sin seguirla)."""
     fps, n, w, h = info_video(video)
     info = {"fps": fps, "cuadros": n, "ancho": w, "alto": h, "duracion": n / fps if fps else 0,
             "audio": tiene_audio(video)}
-    c = cara_promedio(video, info)
+    c = cara_promedio(video, info) if detectar_cara else None
     cara = [[0.0, c[0], c[1], c[2]]] if c else [[0.0, w / 2, h * 0.4, h * 0.35]]
     return [{"layout": "completa", "inicio": 0.0, "fin": info["duracion"], "cara": cara}], info
 
@@ -2561,13 +2561,14 @@ def _cmd_analizar(args):
     if pl.get("estilo") == "solo_subtitulos":
         return estilo_solo_subtitulos().analizar(args, video, pl, pl_path, trabajo)
 
-    ligero = bool(getattr(args, "ligero", False))
+    solo_pausas = pl_path.stem in ("chapucero_vertical", "clips_fuera", "clips_lengua")
+    ligero = solo_pausas or bool(getattr(args, "ligero", False))
     if ligero:
         # Video largo: sin pre-acomodo (más rápido). Todo es «Nacho a pantalla completa» y el encuadre se centra en
         # la cara (unas cuantas muestras); la pantalla dividida, imágenes y encuadres se ponen a mano en Edición.
         Progreso.paso(0.0, "Preparando (sin acomodo automático)")
         geometria = None
-        segs, info = tomas_ligeras(video)
+        segs, info = tomas_ligeras(video, detectar_cara=not solo_pausas)
         proy = []
     else:
         Progreso.paso(0.0, "Analizando las tomas del video")
@@ -2580,7 +2581,7 @@ def _cmd_analizar(args):
 
     if args.transcripcion:
         palabras = cargar_json(args.transcripcion)
-    elif args.sin_subtitulos or not info["audio"]:
+    elif solo_pausas or args.sin_subtitulos or not info["audio"]:
         palabras = []
     else:
         palabras = transcribir(video, args.whisper_modelo, args.dispositivo)
@@ -2603,20 +2604,20 @@ def _cmd_analizar(args):
             log(f"No pude buscar subtítulos en los videos de Nacho ({e})")
             difuminar = []
     transiciones = []
-    if (pl.get("transicion_camara") or {}).get("activar"):
+    if not solo_pausas and (pl.get("transicion_camara") or {}).get("activar"):
         try:
             transiciones = detectar_transiciones(video, info, pl["transicion_camara"])
         except Exception as e:
             log(f"No pude buscar las transiciones de cambio de cámara ({e})")
     Progreso.paso(0.49, "Recortando pausas")
-    cortes = [] if args.sin_cortes else calcular_cortes(video, info, proy, pl.get("cortes", {}))
+    cortes = [] if args.sin_cortes else calcular_cortes(video, info, proy, {**pl.get("cortes", {}), **({"activar": True} if solo_pausas else {})})
     cortes = respetar_transiciones(cortes, transiciones)
     Progreso.paso(0.50, "Entendiendo el tema del video")
 
-    auto_img = IMAGENES_AUTOMATICAS or bool(args.imagenes)
-    ia = None if args.sin_ia else IA(args.url_ollama, args.modelo_ollama,
+    auto_img = not solo_pausas and (IMAGENES_AUTOMATICAS or bool(args.imagenes))
+    ia = None if solo_pausas or args.sin_ia else IA(args.url_ollama, args.modelo_ollama,
                                      "none" if args.sin_verificar or not auto_img else args.modelo_vision)
-    contexto = analizar_tema(palabras, args.titulo, ia)
+    contexto = {} if solo_pausas else analizar_tema(palabras, args.titulo, ia)
     aplicar_correcciones(palabras, contexto.get("correcciones"))
     guardar_json(trabajo / "transcripcion.json", palabras)
     if (trabajo / "subtitulos.json").exists():
@@ -2652,11 +2653,12 @@ def _cmd_analizar(args):
         "difuminar": difuminar,
         "transiciones_camara": transiciones,
         **({"ligero": True} if ligero else {}),
+        **({"transcripcion_pendiente": True} if solo_pausas and not args.transcripcion and not args.sin_subtitulos else {}),
         "_ayuda": ("Puedes editar: 'proyeccion' (borrar o cambiar inicio/fin), 'momentos' (inicio, fin, "
                    "estilo dividida|completa, imagenes: rutas), 'cortes' (borrar los que no quieras) "
                    "y volver a correr 'render'. O usa interfaz.py para pedirlo por chat."),
     }
-    if "layouts" in pl and pl.get("estilo") not in ("motivacional", "solo_subtitulos"):
+    if not solo_pausas and "layouts" in pl and pl.get("estilo") not in ("motivacional", "solo_subtitulos"):
         try:   # ratos en que «Nacho a pantalla completa» es un video vertical con barras negras
             plan["verticales"] = tramos_verticales(plan["video"], segs, plan["info"])
             if plan["verticales"]:
@@ -4463,8 +4465,8 @@ def cortar_fragmento(video, a, b, salida):
     gpu = SOLO_GPU or nvenc_disponible()
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{a:.3f}", "-i", str(video), "-t", f"{b - a:.3f}",
            "-map", "0:v:0", "-map", "0:a:0?",
-           *(["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "18"] if gpu else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "17"]),
-           "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(salida)]
+           *(["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "15"] if gpu else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "15"]),
+           "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", str(salida)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError(r.stderr[-400:] or "ffmpeg falló al cortar")
@@ -4481,12 +4483,12 @@ def unir_fragmentos(video, tramos, salida):
     n = len(tramos)
     if audio:
         filtro = "".join(f"[{k}:v:0][{k}:a:0]" for k in range(n)) + f"concat=n={n}:v=1:a=1[v][a]"
-        mapas = ["-map", "[v]", "-map", "[a]", "-c:a", "aac", "-b:a", "192k"]
+        mapas = ["-map", "[v]", "-map", "[a]", "-c:a", "aac", "-b:a", "320k"]
     else:
         filtro = "".join(f"[{k}:v:0]" for k in range(n)) + f"concat=n={n}:v=1:a=0[v]"
         mapas = ["-map", "[v]"]
     cmd += ["-filter_complex", filtro, *mapas,
-            *(["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "18"] if gpu else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "17"]),
+            *(["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "15"] if gpu else ["-c:v", "libx264", "-preset", "veryfast", "-crf", "15"]),
             "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(salida)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
