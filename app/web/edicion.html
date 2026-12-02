@@ -212,6 +212,14 @@
     .barra .campo_titulo { flex: 1 1 200px; } .barra .campo_titulo > span, .tit_aj > span { display: none; }
     #b_render { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   }
+  .previa_barra { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; min-width: 0; }
+  .previa_barra .rotulo { align-self: center; white-space: nowrap; }
+  .previa_acciones { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+  #qr_label:not([hidden]) { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px; cursor: pointer; }
+  #qr_label input { margin: 0; accent-color: var(--acento); }
+  #qr_label[hidden], #b_captura[hidden] { display: none !important; }
+  #b_captura { flex-shrink: 0; }
+  @media (max-width: 1000px) { .previa_barra { width: min(320px, 100%); } }
   body.incrustado #estado, body.incrustado #version, body.incrustado .leyenda { display: none !important; }
 </style>
 </head>
@@ -485,7 +493,6 @@
     <button class="btn fant" id="b_mf" title="Un cuadro atrás (←)">◀ cuadro</button>
     <button class="btn fant" id="b_pf" title="Un cuadro adelante (→)">cuadro ▶</button>
     <button class="btn fant" id="b_p1" title="1 segundo adelante (Shift + →)">+1 s</button>
-    <button class="btn fant" id="b_captura" style="display:none" title="Descarga a tu PC una imagen del video (calidad completa) en el cursor">📷 Captura</button>
     <span class="tiempo" id="tiempo">00:00:00</span>
     <span id="fluida" style="color:var(--suave);font-size:12px"></span>
     <span class="sp" style="flex:1"></span>
@@ -535,7 +542,13 @@
  </div>
 
   <div class="lado">
-    <div style="display:flex;justify-content:space-between;align-items:center"><span class="rotulo">Así se verá</span><label id="qr_label" hidden><input type="checkbox" id="qr_activo" checked> Publicidad QR</label></div>
+    <div class="previa_barra">
+      <span class="rotulo">Así se verá</span>
+      <div class="previa_acciones">
+        <label id="qr_label" hidden><input type="checkbox" id="qr_activo" checked> Publicidad QR</label>
+        <button class="btn" id="b_captura" hidden title="Descarga a tu PC una imagen del video (calidad completa) en el cursor">📷 Tomar captura</button>
+      </div>
+    </div>
     <canvas id="previa" width="540" height="960"></canvas>
   </div>
  </div>
@@ -1055,7 +1068,7 @@ function dibujarEncajado(r, ax, ay, aw, ah, s) {   // como encajar_completo() de
   deVideo(rx, ry, rw, rh, ax + (aw - pw) / 2, ay + top + (h2 - ph) / 2, pw, ph);
   pctx.restore();
 }
-const qrImagen = new Image(); qrImagen.src = "/edi/qr_imagen?v=1.14.1";
+const qrImagen = new Image(); qrImagen.src = "/edi/qr_imagen?v=1.14.2";
 function componer(t, e, v) {
   const W = previa.width, H = previa.height, s = W / E.salida[0];
   pctx.fillStyle = "#000"; pctx.fillRect(0, 0, W, H);
@@ -2967,12 +2980,23 @@ async function enviar(url, cuerpo, msg) {
     return d;
   } catch (err) { estado("No se pudo: " + err.message, "err"); }
 }
+// Los controles dependen del proyecto, nunca del tamaño de la ventana.
+function sincronizarControlesPrevia() {
+  if (!X || !$("qr_label") || !$("b_captura")) return;
+  $("qr_label").hidden = !X.qr_disponible;
+  $("qr_activo").checked = X.publicidad_qr !== false;
+  $("b_captura").hidden = !(X.estilo === "motivacional" || /motivacional/i.test(X.plantilla_nombre || ""));
+  $("qr_activo").onchange = async () => {
+    const activo = $("qr_activo").checked;
+    const r = await enviar("/edi/qr", {t:T,activo}, "Publicidad QR actualizada");
+    if (!r || r.ok === false) $("qr_activo").checked = X.publicidad_qr !== false;
+  };
+}
 async function recargar() {
   const q = `t=${encodeURIComponent(T)}`;
   const [e, p, x] = await Promise.all([fetch(`/enc/datos?${q}`), fetch(`/pant/datos?${q}`), fetch(`/edi/datos?${q}`)]);
   E = await e.json(); P = await p.json(); X = await x.json();
-  $("qr_label").hidden = !X.qr_disponible; $("qr_activo").checked = X.publicidad_qr;
-  $("qr_activo").onchange = async () => { const activo = $("qr_activo").checked; const r = await enviar("/edi/qr", {t:T,activo}, "Publicidad QR actualizada"); if(!r || r.ok === false) $("qr_activo").checked = X.publicidad_qr; };
+  sincronizarControlesPrevia();
   version = Date.now();
   tramoP = undefined; cambioP = null; momSel = -2; momSucio = false;
   E._grupos = null;
@@ -2983,8 +3007,6 @@ async function recargar() {
   pintarListas();
   for (const k in plImgs) delete plImgs[k];   // por si se volvió a recortar una pleca con el mismo número
   pintarPlecas();
-  // «📷 Captura» (descargar imagen): en los Tiktoks motivacionales (Motivacional, Gaby, Yair y Solo subtítulos motivacional)
-  $("b_captura").style.display = X.estilo === "motivacional" || /motivacional/.test(X.plantilla_nombre || "") ? "" : "none";
   ponerFuente();
   if (E.preparando) setTimeout(vigilarProxy, 5000);
   pintarBotonRender();
@@ -3087,6 +3109,7 @@ async function iniciar() {
   if (!E.soportado) { $("contenido").innerHTML = `<div class="vacio">${E.motivo}</div>`; return; }
   $("contenido").innerHTML = "";
   $("contenido").appendChild($("plantilla").content.cloneNode(true));
+  sincronizarControlesPrevia();
   armarPestanas();
   video = $("video"); capa = $("capa"); ctx = capa.getContext("2d");
   previa = $("previa"); pctx = previa.getContext("2d");
