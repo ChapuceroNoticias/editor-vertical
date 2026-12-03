@@ -3899,6 +3899,8 @@ button.secondary { background: #1D1D22 !important; border: 1px solid #2A2A30 !im
 #aviso_video p { margin: 0 0 4px; color: #EDEDF0; }
 /* ---------- acomodo: cabecera de una sola fila, pestañas junto a la barra del editor, ayudas en el menú ---------- */
 #contenido { position: relative; }
+html:has(#frag-marco:not([hidden])) { overflow-anchor: none; }
+#frag-marco { display:block; overflow:hidden; }
 #progreso_caja { position: absolute !important; top: 0; right: 0; width: min(44%, 620px); z-index: 6; border-bottom: 0 !important;
   padding: 10px 20px !important; background: #0B0B0D; flex-wrap: nowrap !important; }
 #cabeza_trabajo { flex-wrap: nowrap !important; padding-right: calc(min(44%, 620px) + 20px) !important; min-height: 62px; }
@@ -4209,7 +4211,7 @@ def construir():
 
                     # ---------- Video largo ----------
                     with gr.Tab("Video largo", id="largo"):
-                        gr.HTML('<iframe src="/frag/editor" style="width:100%;height:calc(100vh - 110px);min-height:540px;border:0;'
+                        gr.HTML('<iframe id="frag-marco" src="/frag/editor" scrolling="no" style="width:100%;height:calc(100vh - 110px);min-height:540px;border:0;'
                                 'background:#0B0B0D"></iframe>')
 
                     # ---------- Lo aprendido ----------

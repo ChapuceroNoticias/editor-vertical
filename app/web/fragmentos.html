@@ -96,13 +96,13 @@
   .tl-cab input[type=range] { accent-color: var(--texto); }
   .barra { background: var(--fondo); }
   html { overflow-y:auto; overflow-anchor:none; }
-  body { min-height:100vh; overflow-anchor:none; }
+  body { min-height:var(--frag-vh, 100vh); overflow-anchor:none; }
   body { display:flex; flex-direction:column; }
   .barra,.zona,.tl-cab,#tl { flex-shrink:0; }
   .zona { grid-template-columns:minmax(0,1fr) clamp(290px, 27%, 390px); padding:8px 12px; align-items:stretch; gap:10px; }
   .marco-video { min-width:0; min-height:0; position:relative; }
   .zona video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
-  .zona { min-height:clamp(300px, 49vh, 620px); }
+  .zona { min-height:clamp(300px, calc(var(--frag-vh, 100vh) * .49), 620px); }
   .caja { min-width:0; gap:5px; padding:8px 10px; max-height:none; overflow:visible; }
   .teclas { font-size:11px; gap:2px 6px; grid-template-columns:auto minmax(0,1fr); } .marca:empty {display:none;} .tiempo {text-align:center;font-size:22px;}
   .seccion {padding-top:5px;gap:4px;} .acciones {display:flex;gap:5px;align-items:end;flex-wrap:wrap;}
@@ -110,9 +110,9 @@
   .rango label {display:flex;flex-direction:column;font-size:11px;min-width:0;} .rango input {width:100%;min-width:0;padding:3px;}
   .rango #seleccionar {grid-column:1/-1;} .rango .btn {padding:3px 6px;}
   #duraciones:empty,#mandar_txt:empty {display:none;}
-  #tabla-fragmentos {flex-shrink:0;margin-top:4px;}
-  @media(max-height:850px){ #tl{height:150px;} #onda_fr{top:90px;height:48px;} .onda_rot{top:92px;} }
-  @media(max-height:650px){ .zona{min-height:0;} .caja{gap:3px;padding:5px 8px;} .teclas{font-size:10px;line-height:1.2;gap:1px 5px;} .tiempo{font-size:18px;} .caja .btn{padding:3px 6px;font-size:11px;} .caja .ayuda{font-size:11px;} #tl{height:130px;} #onda_fr{top:78px;height:42px;} .onda_rot{top:80px;} }
+  #tabla-fragmentos {flex-shrink:0;margin-top:4px;height:auto;max-height:none;overflow:visible;border:0;border-radius:0;background:transparent;}
+  body.frag-compact #tl{height:150px;} body.frag-compact #onda_fr{top:90px;height:48px;} body.frag-compact .onda_rot{top:92px;}
+  body.frag-small .zona{min-height:0;} body.frag-small .caja{gap:3px;padding:5px 8px;} body.frag-small .teclas{font-size:10px;line-height:1.2;gap:1px 5px;} body.frag-small .tiempo{font-size:18px;} body.frag-small .caja .btn{padding:3px 6px;font-size:11px;} body.frag-small .caja .ayuda{font-size:11px;} body.frag-small #tl{height:130px;} body.frag-small #onda_fr{top:78px;height:42px;} body.frag-small .onda_rot{top:80px;}
   @media(max-width:720px){ .zona{grid-template-columns:1fr;} .marco-video{min-height:260px;} }
   @media(min-width:721px) and (max-height:520px){ }
 
@@ -701,6 +701,25 @@ $("estilo").onchange = () => guardar();
     if (performance.now() - ultimo > 1500)
       document.querySelectorAll("video, audio").forEach(m => { if (!m.paused) m.pause(); });
   }, 1000);
+})();
+
+// El marco crece con la lista; el desplazamiento pertenece a la página principal.
+(function () {
+  const marco = window.frameElement;
+  if (!marco) return;
+  const ajustar = () => {
+    if (!marco.clientWidth) return;
+    const alto = Math.max(540, parent.innerHeight - 110);
+    document.body.style.setProperty('--frag-vh', alto + 'px');
+    document.body.classList.toggle('frag-compact', alto <= 850);
+    document.body.classList.toggle('frag-small', alto <= 650);
+    const nuevo = Math.ceil(document.body.getBoundingClientRect().height);
+    if (Math.abs(marco.clientHeight - nuevo) > 1) marco.style.height = nuevo + 'px';
+  };
+  document.documentElement.style.overflowY = 'hidden';
+  new ResizeObserver(ajustar).observe(document.body);
+  parent.addEventListener('resize', ajustar);
+  ajustar();
 })();
 </script>
 </body>
