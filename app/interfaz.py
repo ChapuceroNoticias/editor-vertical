@@ -3848,7 +3848,10 @@ footer { display: none !important; }
 .titulo-sec p { margin: 6px 0 0; color: #9A9AA3; font-size: 14px; }
 .etiqueta, .etiqueta * { font: 500 11px "Geist", sans-serif !important; letter-spacing: .12em !important; text-transform: uppercase; color: #9A9AA3 !important; }
 #progreso_caja { padding: 14px 44px !important; border-bottom: 1px solid #1D1D22; align-items: center !important; gap: 16px !important; }
-#progreso_caja:not(:has(.barra-prog)) { display: none !important; }
+/* «Cancelar todo» siempre a la vista: en gris (sin efecto) cuando no hay nada trabajando */
+#progreso_caja:not(:has(.barra-prog)) { width: auto !important; background: transparent !important; }
+#progreso_caja:not(:has(.barra-prog)) #progreso { display: none !important; }
+#progreso_caja:not(:has(.barra-prog)) #btn_cancelar { opacity: .4; pointer-events: none; cursor: default; }
 #progreso_caja .block { background: transparent !important; border: 0 !important; padding: 0 !important; }
 /* bloques de Gradio más planos */
 .block, .form { border-color: #2A2A30 !important; }
@@ -3929,6 +3932,7 @@ button.secondary { background: #1D1D22 !important; border: 1px solid #2A2A30 !im
 .rev-tabla td i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
 .rev-vacio { color: #9A9AA3; padding: 18px 0; }
 #btn_cancelar { background: transparent !important; border: 1px solid #2A2A30 !important; color: #9A9AA3 !important; }
+#btn_cancelar { white-space: nowrap !important; height: 36px !important; min-height: 36px !important; padding: 0 14px !important; min-width: 0 !important; flex: 0 0 auto !important; }
 #btn_cancelar:hover { color: #FF8C8F !important; border-color: #4A2326 !important; }
 #btn_exportar { min-height: 36px; }
 #pasos > .tab-wrapper { padding: 10px 20px 0; border: 0 !important; }
