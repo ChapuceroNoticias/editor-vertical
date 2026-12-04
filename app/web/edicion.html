@@ -184,7 +184,7 @@
   .stk_lib { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .lado { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px 14px 12px 4px; position: sticky; top: 0; }
   .lado .rotulo { order: 0; }
-  #previa { height: calc(100vh - 104px); min-height: 420px; width: auto; aspect-ratio: 9 / 16; border-radius: 12px; }
+  #previa { height: calc(100vh - 150px); min-height: 420px; width: auto; aspect-ratio: 9 / 16; border-radius: 12px; }
   .controles { padding: 0 12px 0 14px; }
   @media (max-width: 1000px) {
     .mesa { grid-template-columns: 1fr; }
@@ -196,7 +196,7 @@
   }
   /* dentro de la plataforma: la fila de arriba comparte renglón con las pestañas Edición/Subtítulos/Exportar,
      el aviso y la versión van en la cabecera y la leyenda en el menú de la izquierda */
-  body.incrustado .barra { padding-left: 300px; min-height: 54px; }
+  body.incrustado .barra { min-height: 54px; }
   /* todos los botones de arriba en un solo renglón: el título y el aviso se encogen, los botones no */
   .barra { flex-wrap: nowrap; }
   .barra > * { flex-shrink: 0; }
@@ -236,7 +236,7 @@
   <button class="btn ico" id="b_rehacer" title="Vuelve a hacer lo que deshiciste (Ctrl+Y)" aria-label="Rehacer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
   <button class="btn ico" id="b_atajos" title="Atajos de teclado" aria-label="Atajos de teclado">?</button>
   <button class="btn" id="b_render" title="Arma una vista previa ligera (más chica y rápida) con la edición actual (imágenes, pantalla dividida, encuadres, cortes) para que la pestaña Subtítulos tenga el acomodo nuevo. No hace el video final: ese se arma en Exportar. Se puede detener con «Cancelar todo».">Renderizar vista previa</button>
-  <button class="btn" id="b_guardar_todo" title="Guarda todo lo que quedó pendiente (título, tiempos escritos, imagen, encuadre). Los bloques que arrastras en la línea de tiempo, los tramos quitados y las imágenes agregadas se guardan solos al hacerlos. (Ctrl+S)">Guardar</button>
+  <button class="btn prim" id="b_guardar_todo" title="Guarda todo lo que quedó pendiente (título, tiempos escritos, imagen, encuadre). Los bloques que arrastras en la línea de tiempo, los tramos quitados y las imágenes agregadas se guardan solos al hacerlos. (Ctrl+S)">Guardar</button>
   <span id="version" class="mono" style="color:var(--tenue);font-size:11px"></span>
 </div>
 
@@ -544,12 +544,13 @@
   <div class="lado">
     <div class="previa_barra">
       <span class="rotulo">Así se verá</span>
-      <div class="previa_acciones">
-        <label id="qr_label" hidden><input type="checkbox" id="qr_activo" checked> Publicidad QR</label>
-        <button class="btn" id="b_captura" hidden title="Descarga a tu PC una imagen del video (calidad completa) en el cursor">📷 Tomar captura</button>
-      </div>
     </div>
     <canvas id="previa" width="540" height="960"></canvas>
+    <!-- debajo de la vista previa -->
+    <div class="previa_acciones">
+      <label id="qr_label" hidden><input type="checkbox" id="qr_activo" checked> Publicidad QR</label>
+      <button class="btn" id="b_captura" hidden title="Descarga a tu PC una imagen del video (calidad completa) en el cursor">📷 Tomar captura</button>
+    </div>
   </div>
  </div>
 </template>

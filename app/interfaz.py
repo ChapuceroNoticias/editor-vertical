@@ -3949,13 +3949,17 @@ html:has(#frag-marco:not([hidden])) { overflow-anchor: none; }
   padding: 10px 20px !important; background: #0B0B0D; flex-wrap: nowrap !important; }
 #cabeza_trabajo { flex-wrap: nowrap !important; padding-right: calc(min(44%, 620px) + 20px) !important; min-height: 62px; }
 #trabajo_actual { flex: 0 1 auto !important; min-width: 0; }
+/* título del trabajo en un renglón (la cabecera queda de una sola altura y las pestañas alineadas) */
+#trabajo_actual p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
 #estado_edi_caja { flex: 1 1 auto !important; min-width: 0; background: transparent !important; border: 0 !important; padding: 0 !important; }
 #estado_edi { font: 400 13px "Geist", sans-serif; color: #9A9AA3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #estado_edi.ok { color: #3DD68C; } #estado_edi.pend { color: #F2A33A; } #estado_edi.err { color: #FF6B6F; }
 #pasos { position: relative; }
-#pasos > .tab-wrapper { position: absolute !important; top: 0; left: 0; z-index: 5; padding: 33px 20px 0 !important; background: transparent; }
+#pasos > .tab-wrapper { position: absolute !important; top: -57px; left: auto; right: calc(min(44%, 620px) + 20px + 172px); z-index: 7;
+  padding: 0 !important; background: transparent; }
+#estado_edi_caja { margin-right: 290px !important; }
 #pasos > .tabitem { padding: 0 !important; }
-#pasos > .tabitem#tab_exportar { padding: 28px 0 0 !important; }
+#pasos > .tabitem#tab_exportar { padding: 14px 0 0 !important; }
 #pasos iframe { height: calc(100vh - 100px) !important; min-height: 640px; }
 #nav .ayuda-lat { display: none; padding: 14px 10px 0; font: 400 11.5px/1.45 "Geist", sans-serif; color: #6E6E78; }
 #nav .ayuda-lat .ley { display: flex; align-items: center; gap: 7px; margin: 0 0 5px; color: #9A9AA3; }
@@ -4025,17 +4029,23 @@ TEMA_JS = """() => {
   }
   setInterval(avisosRevision,3000); window.addEventListener('focus',avisosRevision); avisosRevision();
   // menú lateral plegable: se recuerda en este navegador
-  let MINI = false;
+  let MINI = false, MINI_INI = false, MINI_TRAB = true, EN_TRABAJO = false;
+  try { MINI_TRAB = localStorage.getItem('nav_mini_trab') !== '0'; } catch (e) {}
+  const enTrabajo = () => { const a = document.getElementById('area'); return !!(a && a.offsetParent !== null); };
   const poner = (mini) => {
     MINI = mini;
     const n = document.getElementById('nav'); if (n) n.classList.toggle('mini', mini);
     document.querySelectorAll('#nav button.nav, #btn_cerrar, #btn_liberar').forEach(b => { b.title = mini ? b.textContent.trim() : ''; });
     const p = document.querySelector('#nav .plegar'); if (p) p.title = mini ? 'Mostrar menú' : 'Ocultar menú';
   };
-  let mini = false; try { mini = localStorage.getItem('nav_mini') === '1'; } catch (e) {}
-  poner(mini);
-  // por si la página vuelve a dibujar el menú
-  setInterval(() => { const n = document.getElementById('nav'); if (n && n.classList.contains('mini') !== MINI) poner(MINI); }, 700);
+  try { MINI_INI = localStorage.getItem('nav_mini') === '1'; } catch (e) {}
+  poner(MINI_INI);
+  // por si la página vuelve a dibujar el menú, y para pasar a angosto al abrir un trabajo (y regresar al salir)
+  setInterval(() => {
+    const t = enTrabajo();
+    if (t !== EN_TRABAJO) { EN_TRABAJO = t; poner(t ? MINI_TRAB : MINI_INI); return; }
+    const n = document.getElementById('nav'); if (n && n.classList.contains('mini') !== MINI) poner(MINI);
+  }, 300);
   // después de «Liberar memoria» la página se recarga: aquí se avisa qué se liberó
   try {
     const m = sessionStorage.getItem('liberado');
@@ -4070,7 +4080,8 @@ TEMA_JS = """() => {
   document.addEventListener('click', (ev) => {
     if (!ev.target.closest('#nav .plegar')) return;
     const m = !MINI; poner(m);
-    try { localStorage.setItem('nav_mini', m ? '1' : '0'); } catch (e) {}
+    if (EN_TRABAJO) { MINI_TRAB = m; try { localStorage.setItem('nav_mini_trab', m ? '1' : '0'); } catch (e) {} }
+    else { MINI_INI = m; try { localStorage.setItem('nav_mini', m ? '1' : '0'); } catch (e) {} }
   });
 }"""
 
