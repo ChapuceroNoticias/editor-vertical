@@ -119,6 +119,12 @@ ESTILOS = {
 }
 
 
+# orden y nombres de las tarjetas de «Estilo de edición» (el valor interno sigue siendo la clave de ESTILOS)
+ORDEN_ESTILOS = [("Clips Chapuceros", "Clips Chapuceros"), ("Tiktoks Motivacionales", "Tiktoks Motivacionales"),
+                 ("Tiktoks Gaby", "Tiktoks Gaby"), ("Tiktoks Yair", "Tiktoks Yair"), ("Clips Lengua", "Clips Lengua"),
+                 ("Clips Fuera", "Clips Fuera"), ("Solo Subtítulos", "Solo subtítulos (Chapucero)")]
+
+
 def plantilla(plan):
     return ed.plantilla_plan(plan)   # con lo aprendido que se le aplicó al analizarlo
 
@@ -2689,6 +2695,14 @@ def crear_app():
         return next(i for i in datos_momento(t, n)["imagenes"] if i["k"] == k)
 
     # ---------------- subtítulos en vivo ----------------
+    @app.get("/est/{nombre}.png")
+    def est_imagen(nombre: str):
+        """Siluetas de las tarjetas de «Estilo de edición»."""
+        f = BASE / "assets" / "estilos" / f"{nombre}.png"
+        if not _re.fullmatch(r"[a-z]+", nombre) or not f.exists():
+            raise HTTPException(404, "No existe")
+        return FileResponse(f, headers={"Cache-Control": "max-age=86400"})
+
     @app.get("/sub/editor")
     def sub_pagina():
         return FileResponse(BASE / "web" / "subtitulos.html", headers={"Cache-Control": "no-store"})
@@ -3772,7 +3786,8 @@ footer { display: none !important; }
   gap: 4px !important; background: #0B0B0D; position: sticky; top: 0; align-self: flex-start; min-height: 100vh; }
 #nav .marca { display: flex; align-items: center; gap: 10px; padding: 4px 10px 22px; font: 600 15px "Geist", sans-serif; color: #EDEDF0; letter-spacing: -0.01em; }
 #nav .marca i { width: 26px; height: 26px; border-radius: 7px; background: #E5252A; display: inline-flex; align-items: center; justify-content: center; }
-#nav .marca i span { width: 9px; height: 14px; border: 1.8px solid #fff; border-radius: 2px; display: block; }
+#nav .marca i span { width: 0; height: 0; border-left: 11px solid #fff; border-top: 7px solid transparent; border-bottom: 7px solid transparent; margin-left: 3px; display: block; }
+#nav .marca i { width: 32px !important; height: 32px !important; border-radius: 9px !important; flex-shrink: 0; }
 #nav button.nav { justify-content: flex-start !important; height: 38px; padding: 0 10px !important; border-radius: 8px !important; border: 0 !important;
   background: transparent !important; color: #C9C9CF !important; font: 400 14px "Geist", sans-serif !important; box-shadow: none !important; min-width: 0 !important; }
 #nav button.nav:hover { background: #141417 !important; color: #fff !important; }
@@ -3844,20 +3859,49 @@ footer { display: none !important; }
   min-height: 44px; font-size: 15px !important; padding: 10px 14px !important; }
 #inicio .wrap-inner, #inicio .secondary-wrap { background: #141417 !important; border-radius: 10px !important; }
 /* estilos de edición como tarjetas */
-#estilo .wrap { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px !important; }
-#estilo .wrap label { position: relative; display: flex !important; flex-direction: column; align-items: flex-start !important; gap: 10px !important; padding: 12px !important;
-  border-radius: 10px !important; border: 1px solid #2A2A30 !important; background: transparent !important; color: #C9C9CF !important;
-  font: 500 13px "Geist", sans-serif !important; min-height: 104px; cursor: pointer; box-shadow: none !important; }
-#estilo .wrap label:hover { border-color: #3A3A42 !important; color: #fff !important; }
-#estilo .wrap label.selected { border: 1.5px solid #E5252A !important; background: #141417 !important; color: #fff !important; }
+/* estilos de edición: tarjetas con silueta, nombre y descripción (color propio por estilo) */
+#estilo .wrap { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px !important; }
+#estilo .wrap label { position: relative; display: flex !important; flex-direction: column; align-items: flex-start !important; gap: 8px !important; padding: 12px !important;
+  border-radius: 12px !important; border: 1px solid #26262C !important; background: #141417 !important; color: #EDEDF0 !important;
+  font: 600 14px "Geist", sans-serif !important; cursor: pointer; box-shadow: none !important; transition: border-color .15s, box-shadow .15s; }
+#estilo .wrap label:hover { border-color: #3A3A42 !important; }
 #estilo .wrap label input { position: absolute; opacity: 0; pointer-events: none; }
-#estilo .wrap label::before { content: ""; width: 34px; height: 56px; border-radius: 5px; background: #4A4A54; display: block; }
-#estilo .wrap label:nth-child(1)::before { background: linear-gradient(#4A4A54 0 52%, #3B82F6 52% 60%, #2A2A30 60%); }
-#estilo .wrap label:nth-child(2)::before { background: linear-gradient(#4A4A54 0 74%, #fff 74% 80%, #4A4A54 80%); background-size: 22px 100%; background-repeat: no-repeat; background-position: center; background-color: #4A4A54; }
-#estilo .wrap label:nth-child(3)::before { background: linear-gradient(#4A4A54 0 12%, #F2A33A 12% 20%, #4A4A54 20% 25%, #fff 25% 31%, #4A4A54 31%); }
-#estilo .wrap label:nth-child(4)::before { background: linear-gradient(#1F3A4A 0 10%, #FAE24A 10% 15%, #1F3A4A 15% 20%, #4A4A54 20% 78%, #1F3A4A 78%); }
-#estilo .wrap label:nth-child(5)::before { background: linear-gradient(#4A4A54 0 50%, #3A3A42 50%); }
-#estilo .wrap label:nth-child(6)::before { background: linear-gradient(#4A4A54 0 47%, #fff 47% 53%, #4A4A54 53%); background-size: 22px 100%; background-repeat: no-repeat; background-position: center; background-color: #4A4A54; }
+#estilo .wrap label::before { content: ""; width: 100%; height: 92px; border-radius: 9px; display: block;
+  background-repeat: no-repeat; background-position: center; background-size: auto 78px; }
+#estilo .wrap label::after { font: 400 12px/1.35 "Geist", sans-serif; color: #A1A1AA; margin-top: -4px; }
+#estilo .wrap label:nth-child(1)::before { background-image: url('/est/nacho.png'); background-color: rgba(229,50,59,.08); }
+#estilo .wrap label:nth-child(1)::after { content: "Pantalla y Nacho, franja azul"; }
+#estilo .wrap label:nth-child(1).selected { border: 1.5px solid rgb(229,50,59) !important; box-shadow: 0 0 0 3px rgba(229,50,59,.15) !important; background: #18151A !important; }
+#estilo .wrap label:nth-child(2)::before { background-image: url('/est/libro.png'); background-color: rgba(59,130,246,.08); background-size: auto 62px; }
+#estilo .wrap label:nth-child(2)::after { content: "Título en caja, fondo oscuro"; }
+#estilo .wrap label:nth-child(2).selected { border: 1.5px solid rgb(59,130,246) !important; box-shadow: 0 0 0 3px rgba(59,130,246,.15) !important; background: #18151A !important; }
+#estilo .wrap label:nth-child(3)::before { background-image: url('/est/gaby.png'); background-color: rgba(47,191,113,.08); }
+#estilo .wrap label:nth-child(3)::after { content: "Frases grandes al centro"; }
+#estilo .wrap label:nth-child(3).selected { border: 1.5px solid rgb(47,191,113) !important; box-shadow: 0 0 0 3px rgba(47,191,113,.15) !important; background: #18151A !important; }
+#estilo .wrap label:nth-child(4)::before { background-image: url('/est/yair.png'); background-color: rgba(192,75,216,.08); }
+#estilo .wrap label:nth-child(4)::after { content: "Título en dos cajas"; }
+#estilo .wrap label:nth-child(4).selected { border: 1.5px solid rgb(192,75,216) !important; box-shadow: 0 0 0 3px rgba(192,75,216,.15) !important; background: #18151A !important; }
+#estilo .wrap label:nth-child(5)::before { background-image: url('/est/lengua.png'); background-color: rgba(242,163,58,.08); }
+#estilo .wrap label:nth-child(5)::after { content: "Nacho completo, subtítulo abajo"; }
+#estilo .wrap label:nth-child(5).selected { border: 1.5px solid rgb(242,163,58) !important; box-shadow: 0 0 0 3px rgba(242,163,58,.15) !important; background: #18151A !important; }
+#estilo .wrap label:nth-child(6)::before { background-image: url('/est/avion.png'); background-color: rgba(34,184,207,.08); background-size: auto 62px; }
+#estilo .wrap label:nth-child(6)::after { content: "Proyección arriba, Nacho abajo"; }
+#estilo .wrap label:nth-child(6).selected { border: 1.5px solid rgb(34,184,207) !important; box-shadow: 0 0 0 3px rgba(34,184,207,.15) !important; background: #18151A !important; }
+#estilo .wrap label:nth-child(7)::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A98BFA' stroke-width='1.6' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='3'/%3E%3Cpath d='M10.5 10.2a2 2 0 1 0 0 3.6M16.5 10.2a2 2 0 1 0 0 3.6'/%3E%3C/svg%3E"); background-color: rgba(139,92,246,.08); background-size: 60px 60px; }
+#estilo .wrap label:nth-child(7)::after { content: "Chapucero · video tal cual"; }
+#estilo .wrap label:nth-child(7).selected { border: 1.5px solid rgb(139,92,246) !important; box-shadow: 0 0 0 3px rgba(139,92,246,.15) !important; background: #18151A !important; }
+/* marca grande (inicio) */
+.marca-grande { display: flex; flex-direction: column; gap: 6px; padding-bottom: 18px; margin-bottom: 6px; border-bottom: 1px solid #1E1E24; }
+.marca-grande .mg-fila { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.marca-grande .mg-nombre { font: italic 900 30px/1 "Geist", sans-serif; letter-spacing: -0.03em; color: #EDEDF0; }
+.marca-grande .mg-nombre em, .titulo-sec h1 em { color: #E5252A; font-style: inherit; }
+.marca-grande .mg-chapu { font: italic 800 14px "Geist", sans-serif; color: #fff; background: #E5252A; padding: 4px 14px 5px; border-radius: 6px; transform: skewX(-10deg); }
+.marca-grande .mg-lema { color: #A1A1AA; font-size: 14px; }
+#nav .marca .m-txt { display: flex; flex-direction: column; line-height: 1.2; font-size: 14px; white-space: nowrap; }
+#nav .marca .plegar { margin-left: auto; }
+#nav .marca .m-txt small { font: 400 12px "Geist", sans-serif; color: #9A9AA3; }
+#nav.mini .marca .m-txt { display: none; }
+
 /* botones */
 button.primary, button.lg.primary { background: #E5252A !important; border: 0 !important; font-weight: 600 !important; border-radius: 10px !important; }
 button.primary:hover { background: #F23B40 !important; }
@@ -4123,7 +4167,7 @@ def construir():
         with gr.Row(elem_id="marco", equal_height=False):
             # ======================== menú lateral ========================
             with gr.Column(elem_id="nav", scale=0, min_width=232):
-                gr.HTML('<div class="marca"><i><span></span></i>Editor Vertical'
+                gr.HTML('<div class="marca"><i><span></span></i><span class="m-txt">Editor Vertical<small>El Chapucero</small></span>'
                         '<button class="plegar" type="button" title="Ocultar menú"></button></div>')
                 botones_nav = [gr.Button(txt, elem_id=f"nav_{k}", elem_classes=["nav"] + (["activo"] if k == "editor" else []),
                                          size="sm") for k, txt in NAV]
@@ -4157,7 +4201,10 @@ def construir():
                     # ---------- Editor ----------
                     with gr.Tab("Editor", id="editor"):
                         with gr.Column(elem_id="inicio", elem_classes=["seccion"]) as col_inicio:
-                            gr.HTML('<div class="titulo-sec"><h1>Nuevo video</h1>'
+                            gr.HTML('<div class="marca-grande"><div class="mg-fila"><span class="mg-nombre">Editor <em>Vertical</em></span>'
+                                    '<span class="mg-chapu">El Chapucero</span></div>'
+                                    '<span class="mg-lema">Tu herramienta de edición de video</span></div>'
+                                    '<div class="titulo-sec"><h1>Nuevo <em>video</em></h1>'
                                     '<p>Elige el video, ponle título y la plataforma lo arma en vertical.</p></div>')
                             with gr.Row(equal_height=False):
                                 with gr.Column(scale=3):
@@ -4167,7 +4214,7 @@ def construir():
                                         btn_refrescar = gr.Button("↻", scale=0, min_width=48)
                                     titulo_nuevo = gr.Textbox(label="Título  ·  Shift+Enter = otro renglón (hasta 3)", lines=1, max_lines=3,
                                                               placeholder="En «Tiktoks Yair»: arriba – abajo (en «Solo subtítulos» no hace falta)")
-                                    estilo_edicion = gr.Radio(list(ESTILOS), value="Clips Chapuceros", label="Estilo de edición",
+                                    estilo_edicion = gr.Radio(ORDEN_ESTILOS, value="Clips Chapuceros", label="Estilo de edición",
                                                               elem_id="estilo")
                                     with gr.Row(elem_id="fila_procesar", equal_height=True):
                                         usar_gpu = gr.Checkbox(label="Solo tarjeta gráfica · no usa el procesador", value=GPU_INICIAL)
