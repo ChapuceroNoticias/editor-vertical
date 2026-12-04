@@ -1208,7 +1208,10 @@ function dibujarEscenario(t, e, v, vp, pe) {
     ctx.beginPath(); ctx.moveTo(...a1); ctx.lineTo(...a2); ctx.stroke(); ctx.setLineDash([]);
   } else if (vp) {
     const todo = pe.region[0] <= 0.5 && pe.region[1] <= 0.5 && Math.abs(pe.region[2] - E.video.ancho) < 1 && Math.abs(pe.region[3] - E.video.alto) < 1;
-    marco(vp, zonaP(pe), pe.auto, "#38bdf8", "#38bdf8", todo ? "Vista 9:16" : "Pantalla de Nacho");
+    // «Tiktoks Gaby»: la «Dividida» también toma todo el cuadro, pero es lo de abajo (no la vista 9:16)
+    const es916 = Math.abs(pe.aspect - E.salida[0] / E.salida[1]) < 0.01;
+    const gabyAbajo = E.armado && E.armado.gaby && !es916;
+    marco(vp, zonaP(pe), pe.auto, "#38bdf8", "#38bdf8", gabyAbajo ? "Pantalla (abajo)" : todo ? "Vista 9:16" : "Pantalla de Nacho");
   }
   dibujarDifuminar(t, s, d);
   if (capPleca && capPleca.p0) {   // recuadro de la pleca que se está recortando

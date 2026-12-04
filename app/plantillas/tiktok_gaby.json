@@ -79,10 +79,16 @@
      200
     ]
    }
+  },
+  "dividida": {
+   "_nota": "Edición › Pantalla «Dividida» (o imagen «Dividida»): debajo del título, Gaby arriba, abajo lo de la pantalla o la imagen, y los subtítulos en medio.",
+   "persona": {"area": [0, 371, 1080, 774]},
+   "inferior": {"area": [0, 1145, 1080, 775]},
+   "subtitulos": {"area": [90, 1045, 900, 200]}
   }
  },
  "momentos": {
-  "_nota": "Sin imágenes automáticas; el editor las agrega a mano en Edición (Dividida = dentro de la franja, Pantalla completa = toda la pantalla bajo el título).",
+  "_nota": "Sin imágenes automáticas; el editor las agrega a mano en Edición (Dividida = Gaby arriba y la imagen abajo, Pantalla completa = toda la pantalla bajo el título).",
   "cada_seg": 0,
   "efecto": "zoom_in",
   "intensidad": 0.1

@@ -276,7 +276,34 @@ def tramos_pantalla(t):
     if est == "solo_subtitulos":
         return {"tramos": [], "duracion": fin_ed, "mensaje": "En «Solo subtítulos» el video no se reacomoda."}
 
-    if est == "motivacional":
+    if est == "motivacional" and ed.estilo_motivacional().es_gaby(pl):
+        # «Tiktoks Gaby»: cerca / lejos (como hasta ahora) y, a mano, «Dividida» y «9:16»
+        ops_g = ["cerca", "lejos", "dividida", "916"]
+        proy_g = [p for p in plan.get("proyeccion", []) if p.get("pantalla") in ("dividida", "916")]
+        for i, p in enumerate(plan.get("proyeccion", [])):
+            if p in proy_g:
+                add(f"p{i}", p["inicio"], p["fin"], "Gaby", p["pantalla"], ops_g)
+        for i, e in enumerate(plan.get("encuadres", [])):
+            libres = [(e["inicio"], min(e["fin"], dur))]
+            for p in proy_g:
+                nuevos = []
+                for a, b in libres:
+                    if p["fin"] <= a or p["inicio"] >= b:
+                        nuevos.append((a, b))
+                        continue
+                    if p["inicio"] > a:
+                        nuevos.append((a, p["inicio"]))
+                    if p["fin"] < b:
+                        nuevos.append((p["fin"], b))
+                libres = nuevos
+            for a, b in libres:
+                add(f"e{i}@{a:.3f}_{b:.3f}", a, b, "Gaby", e.get("zoom", "cerca"), ops_g)
+        for i, m in enumerate(plan.get("momentos", [])):
+            if m.get("imagenes"):
+                add(f"m{i}", m["inicio"], m["fin"], "Imagen: " + (m.get("busqueda") or "")[:40],
+                    "quitar" if m.get("oculto") else ("completa" if m.get("estilo") == "completa" else "dividida"),
+                    ["dividida", "completa", "quitar"])
+    elif est == "motivacional":
         for i, e in enumerate(plan.get("encuadres", [])):
             add(f"e{i}", e["inicio"], e["fin"], "Nacho", e.get("zoom", "cerca"), ["cerca", "lejos"])
         for i, m in enumerate(plan.get("momentos", [])):
@@ -389,8 +416,48 @@ def aplicar_pantalla(t, cambios):
         b = orig_t(b, plan) if b is not None and mmss(b) != mmss(ed_t(fin0, plan)) else fin0
         return round(a, 3), round(max(b, a + 0.1), 3)
 
+    gaby = estilo_de(plan) == "motivacional" and ed.estilo_motivacional().es_gaby(pl)
+    quitar_proy = set()
+
+    def zoom_rango(a, b, z):
+        """«Tiktoks Gaby»: pone cerca/lejos entre a y b (parte los tramos de encuadre que haga falta)."""
+        nuevos = []
+        for e in plan.get("encuadres", []):
+            if e["fin"] <= a or e["inicio"] >= b:
+                nuevos.append(e)
+                continue
+            if e["inicio"] < a:
+                nuevos.append(dict(e, fin=a))
+            nuevos.append(dict(e, inicio=max(a, e["inicio"]), fin=min(b, e["fin"]), zoom=z))
+            if e["fin"] > b:
+                nuevos.append(dict(e, inicio=b))
+        plan["encuadres"] = sorted(nuevos, key=lambda x: x["inicio"])
+
     for c in cambios:
         k, op = str(c.get("k", "")), c.get("pantalla")
+        if gaby and k.startswith("e") and "@" in k:   # pedazo de Gaby (sin «Dividida» ni «9:16»)
+            try:
+                a0, b0 = [float(x) for x in k.split("@")[1].split("_")]
+            except ValueError:
+                continue
+            a, b = tiempos(c, a0, b0)
+            if op in ("cerca", "lejos"):
+                zoom_rango(a, b, op)
+            elif op in ("dividida", "916"):
+                nuevos_proy.append({"tipo": "video", "inicio": a, "fin": b, "caja": caja_proyeccion(pl_px, plan),
+                                    "pantalla": op, "manual": True})
+            continue
+        if gaby and k.startswith("p") and k[1:].isdigit() and int(k[1:]) < len(proy):
+            p = proy[int(k[1:])]
+            a, b = tiempos(c, p["inicio"], p["fin"])
+            if op in ("cerca", "lejos"):   # vuelve a Gaby en su franja
+                quitar_proy.add(int(k[1:]))
+                zoom_rango(a, b, op)
+            else:
+                if op in ("dividida", "916"):
+                    p["pantalla"] = op
+                p["inicio"], p["fin"] = a, b
+            continue
         if k.startswith("p") and k[1:].isdigit() and int(k[1:]) < len(proy):
             p = proy[int(k[1:])]
             if op in ("completa", "dividida", "nacho", "916", "ganso"):
@@ -452,6 +519,8 @@ def aplicar_pantalla(t, cambios):
                 if op in ("completa", "dividida", "arriba"):
                     m["estilo"] = op
                 m["inicio"], m["fin"] = tiempos(c, m["inicio"], m["fin"])
+    if quitar_proy:
+        proy[:] = [p for i, p in enumerate(proy) if i not in quitar_proy]
     proy.extend(nuevos_proy)
     proy.sort(key=lambda x: x["inicio"])
     if tomas_partidas:
@@ -893,7 +962,7 @@ def datos_encuadre(t):
         areas = {"persona": [0, 0, W, H], "video": [0, 0, W, H]}
         if "layouts" in pl:
             areas["persona"] = pl["layouts"]["persona"]["persona"]["area"]
-            if "dividida" in pl["layouts"]:   # «Tiktoks Gaby» no tiene pantalla dividida
+            if "dividida" in pl["layouts"]:   # (Motivacionales y Yair no tienen pantalla dividida)
                 areas["dividida"] = pl["layouts"]["dividida"]["persona"]["area"]
             if "ganso" in pl["layouts"]:
                 areas["ganso"] = pl["layouts"]["ganso"]["persona"]["area"]
@@ -941,7 +1010,10 @@ def marcos_momento(m, plan, pl):
         return []
     W, H = pl["salida"]["ancho"], pl["salida"]["alto"]
     moti = (plan.get("estilo") or pl.get("estilo")) == "motivacional"
-    if moti or m.get("estilo") == "completa" or "layouts" not in pl:
+    gaby_div = moti and ed.estilo_motivacional().es_gaby(pl) and m.get("estilo") != "completa"
+    if gaby_div:   # «Tiktoks Gaby»: la imagen «Dividida» va abajo, debajo de Gaby
+        w, h = pl["layouts"]["dividida"]["inferior"]["area"][2:4]
+    elif moti or m.get("estilo") == "completa" or "layouts" not in pl:
         w, h = W, H
     elif m.get("estilo") == "arriba":   # en el lugar de Nacho, debajo de la barra del título
         ax_, ay_, w, h = pl["layouts"]["dividida"]["persona"]["area"]

@@ -637,6 +637,23 @@ def franja_gaby(pl):
     return [int(v) for v in ((pl.get("layouts") or {}).get("persona") or {}).get("persona", {}).get("area", [0, 371, 1080, 1156])]
 
 
+def areas_dividida_gaby(pl):
+    """«Tiktoks Gaby» en «Dividida»: debajo del título, Gaby arriba, lo de la pantalla (o la imagen) abajo y los
+    subtítulos en medio. Devuelve (nada, área de Gaby, área de abajo, área de los subtítulos)."""
+    L = ((pl.get("layouts") or {}).get("dividida") or {})
+    return (None, [int(v) for v in L.get("persona", {}).get("area", [0, 371, 1080, 774])],
+            [int(v) for v in L.get("inferior", {}).get("area", [0, 1145, 1080, 775])],
+            [int(v) for v in L.get("subtitulos", {}).get("area", [90, 1045, 900, 200])])
+
+
+def pantalla_gaby(plan, t):
+    """Tramo de «Dividida» o «9:16» (Edición › Pantalla) en el tiempo t (original): (índice, tramo) o (-1, None)."""
+    for i, p in enumerate(plan.get("proyeccion") or []):
+        if p.get("pantalla") in ("dividida", "916") and p["inicio"] - 1e-6 <= t < p["fin"]:
+            return i, p
+    return -1, None
+
+
 def lineas_titulo_gaby(cfg, titulo, W, H):
     """Cada renglón del título como superposición (bgr, alpha, caja) ya en su lugar, para animarlos por separado."""
     titulo = str(titulo or "").upper()   # en la exportación todos los títulos van en mayúsculas
@@ -1204,13 +1221,35 @@ def escena_en(plan, pl, t):
         if m.get("entrada"):
             continue   # la imagen de la entrada va abajo, Yair sigue arriba
         if m.get("imagenes") and not m.get("oculto") and a_editado(m["inicio"], cortes) - 1e-6 <= te < a_editado(m["fin"], cortes):
+            if es_gaby(pl) and m.get("estilo") != "completa":   # «Tiktoks Gaby»: Gaby arriba y la imagen abajo
+                mom_div = k
+                break
             return {"tipo": "imagen", "mom": k, "pv": -1}
+    else:
+        mom_div = -1
     z = "cerca"
     for e in plan.get("encuadres") or [{"inicio": 0, "fin": 1e9, "zoom": "cerca"}]:
         if e["inicio"] - 1e-6 <= t < e["fin"]:
             z = e["zoom"]
             break
     gaby = es_gaby(pl)
+    fw_o, fh_o = float(info["ancho"]), float(info["alto"])
+    if gaby:   # «Tiktoks Gaby»: tramos «Dividida» y «9:16» puestos a mano en Edición › Pantalla
+        pista_g = plan.get("_pista_fija") or pista_fija_moti(plan, pl, plan.get("cara") or [[0.0, fw_o / 2, fh_o * 0.35, fh_o * 0.25, fh_o * 0.33]])
+        i_pv, pv = pantalla_gaby(plan, t)
+        if pv is not None and pv.get("pantalla") == "916" and mom_div < 0:
+            return {"tipo": "imagen", "mom": -1, "pv": i_pv,
+                    "pv_ventana": {"region": [0.0, 0.0, fw_o, fh_o], "aspect": W / H,
+                                   "auto": [float(v) for v in ed.ventana_916(fw_o, fh_o, W, H, cara_en(pista_g, t))]}}
+        if mom_div >= 0 or pv is not None:
+            _, (ax, ay, aw, ah), (bx, by, bw, bh), _ = areas_dividida_gaby(pl)
+            auto = recorte(cara_en(pista_g, t), z, info["ancho"], info["alto"], aw, ah, pl.get("encuadre", {}))
+            out = {"tipo": "dividida", "region": [0.0, 0.0, fw_o, fh_o], "aspect": aw / ah,
+                   "auto": [float(v) for v in auto], "mom": mom_div, "pv": i_pv if mom_div < 0 else -1}
+            if mom_div < 0:
+                out["pv_ventana"] = {"region": [float(v) for v in pv["caja"]], "aspect": bw / bh,
+                                     "auto": [float(v) for v in ed.ventana_pantalla(pv, t, bw / bh, False, {})]}
+            return out
     if t < plan.get("titulo_fin", 3.0) and plan.get("titulo") and not gaby:
         z = "titulo"
     pista = plan.get("cara") or [[0.0, info["ancho"] / 2, info["alto"] * 0.35, info["alto"] * 0.25, info["alto"] * 0.33]]
@@ -1315,7 +1354,7 @@ def render(args, trabajo, plan, pl):
             return girar_entrada(fondo, actual, local / t_tr, cfg_tr)
         return actual
 
-    def persona(frame, t):
+    def persona(frame, t, tam=None):
         z = "cerca"
         for e in encuadres:
             if e["inicio"] - 1e-6 <= t < e["fin"]:
@@ -1325,6 +1364,8 @@ def render(args, trabajo, plan, pl):
             z = "titulo"
         Hp = fh_g if gaby else H   # «Tiktoks Gaby»: solo la franja del centro
         Wp = fw_g if gaby else W
+        if tam:   # «Tiktoks Gaby» en «Dividida»: Gaby en la mitad de arriba
+            Wp, Hp = tam
         x0, y0, cw, ch = recorte(cara_en(pista, t), z, frame.shape[1], frame.shape[0], Wp, Hp, cfg_e)
         if manual:
             x0, y0, cw, ch = ed.ventana_manual(manual, t, [0, 0, frame.shape[1], frame.shape[0]], Wp / Hp,
@@ -1380,6 +1421,8 @@ def render(args, trabajo, plan, pl):
     vista = ed.VistaPrevia(trabajo, W, H, fps, solo_diseno=previa)
     stickers = ed.Stickers(plan.get("stickers"), W, H, trabajo) if plan.get("stickers") else None
     difuminar = plan.get("difuminar") or []   # «Tiktoks Gaby»: franjas difuminadas puestas a mano
+    manual_p = plan.get("encuadre_pantalla") or []   # «Tiktoks Gaby»: recuadro de «Dividida» / «9:16» a mano
+    areas_div_g = areas_dividida_gaby(pl)[1:] if gaby else None
 
     cap = ed.lector_render(plan, info)
     (idx, n_out), ci = ed.inicio_tramo(), 0
@@ -1408,17 +1451,43 @@ def render(args, trabajo, plan, pl):
             # fondo en movimiento, la persona en la franja, stickers, título que entra renglón por renglón y subtítulos
             if difuminar:   # subtítulos que ya traía el video (los pone el editor a mano en «Más»)
                 ed.difuminar_cuadro(frame, t, difuminar)
-            mom = next((m for m in momentos if m["_ei"] - 1e-6 <= te < m["_ef"] + t_tr), None)
-            if mom is not None and mom.get("estilo") == "completa":   # imagen en toda la pantalla (bajo el título)
+            mom = next((m for m in momentos if m.get("estilo") == "completa"
+                        and m["_ei"] - 1e-6 <= te < m["_ef"] + t_tr), None)
+            mom_d = next((m for m in momentos if m.get("estilo") != "completa"
+                          and m["_ei"] - 1e-6 <= te < m["_ef"]), None)
+            _, pv_g = pantalla_gaby(plan, t)
+            area_s, lay_g = area_subs, "persona"
+            if mom is not None:   # imagen en toda la pantalla (bajo el título)
                 def base_g(fr, tt):
                     b_ = fondo_g.cuadro(te)
                     b_[fy_g:fy_g + fh_g, fx_g:fx_g + fw_g] = persona(fr, tt)
                     return b_
                 lienzo = np.ascontiguousarray(con_imagen(mom, frame, t, te, base_g))
+            elif mom_d is None and pv_g is not None and pv_g["pantalla"] == "916":   # el video a toda la pantalla
+                vent = ed.ventana_916(frame.shape[1], frame.shape[0], W, H, cara_en(pista, t))
+                if manual_p:
+                    vent = ed.ventana_manual(manual_p, t, [0, 0, frame.shape[1], frame.shape[0]], W / H, vent)
+                lienzo = np.ascontiguousarray(ed.pintar_ventana(frame, vent, W, H))
+            elif mom_d is not None or pv_g is not None:
+                # «Dividida»: debajo del título Gaby arriba, abajo la imagen o lo de la pantalla; subtítulos en medio
+                (ax_d, ay_d, aw_d, ah_d), (bx_d, by_d, bw_d, bh_d), area_s = areas_div_g
+                lay_g = "dividida"
+                lienzo = fondo_g.cuadro(te)
+                lienzo[ay_d:ay_d + ah_d, ax_d:ax_d + aw_d] = persona(frame, t, (aw_d, ah_d))
+                if mom_d is not None:
+                    n_i = len(mom_d["imagenes"])
+                    dur_i = max(0.1, (mom_d["_ef"] - mom_d["_ei"]) / n_i)
+                    k_i = max(0, min(int((te - mom_d["_ei"]) // dur_i), n_i - 1))
+                    abajo = imagen(mom_d, k_i, min(1.0, (te - mom_d["_ei"] - k_i * dur_i) / dur_i), (bw_d, bh_d))
+                else:
+                    vent = ed.ventana_pantalla(pv_g, t, bw_d / bh_d, False, {})
+                    if manual_p:
+                        vent = ed.ventana_manual(manual_p, t, pv_g["caja"], bw_d / bh_d, vent)
+                    abajo = ed.pintar_ventana(frame, vent, bw_d, bh_d)
+                lienzo[by_d:by_d + bh_d, bx_d:bx_d + bw_d] = abajo
             else:
                 lienzo = fondo_g.cuadro(te)
-                lienzo[fy_g:fy_g + fh_g, fx_g:fx_g + fw_g] = persona(frame, t) if mom is None else \
-                    con_imagen(mom, frame, t, te, persona, (fw_g, fh_g))   # imagen dentro de la franja
+                lienzo[fy_g:fy_g + fh_g, fx_g:fx_g + fw_g] = persona(frame, t)
             limpio = None
             if stickers is not None and not previa and stickers.activos(t):
                 limpio = lienzo.copy()
@@ -1427,10 +1496,10 @@ def render(args, trabajo, plan, pl):
                 ed.pegar(lienzo, sup)
                 if limpio is not None:
                     ed.pegar(limpio, sup)
-            vista.escribir(limpio if limpio is not None else lienzo, te, "persona")
+            vista.escribir(limpio if limpio is not None else lienzo, te, lay_g)
             act = subs.activo(t) if not previa else None
             if act is not None:
-                sx, sy, sw, sh = area_subs
+                sx, sy, sw, sh = area_s
                 sy += ed.desplazamiento_subs(subs.grupos[act[0]], H)
                 ed.pegar(lienzo, subs.imagen(act[0], act[1], sw, sh), sx, sy)
             try:

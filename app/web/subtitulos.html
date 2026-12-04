@@ -674,8 +674,9 @@ function disenoVivo() {
   const t = tO();
   // mientras se ve el título no hay subtítulos, salvo en «Tiktoks Gaby» (ahí van juntos, como en el video final;
   // antes, si el título llegaba hasta el final, no se veía ningún subtítulo en el armado en vivo)
-  if (E.estilo === "motivacional") return t < E.armado.titulo_fin && !E.armado.gaby ? "titulo" : "frases";
   const e = muestra(t);
+  if (E.estilo === "motivacional" && E.armado.gaby) return e.tipo === "dividida" ? "dividida" : "frases";   // «Tiktoks Gaby»
+  if (E.estilo === "motivacional") return t < E.armado.titulo_fin && !E.armado.gaby ? "titulo" : "frases";
   return (e.tipo === "dividida" || (e.tipo === "contenida" && e.ex[6] === 1)) ? (gansoEn(t) ? "ganso" : "dividida") : "persona";
 }
 function imagenMomento(m, k) {
@@ -857,6 +858,8 @@ function componer() {
       else dibujarMomento(e.ex[0], t, 0, 0, W, H);
     }
     else if (e.ex[1] >= 0 && pm) deVideoAjustado(pm, 0, 0, W, H);
+    else if (e.ex[1] >= 0 && E.armado.gaby && E.pvwin && E.pvwin[indice(t)])   // «Tiktoks Gaby» en 9:16
+      deVideoAjustado(E.pvwin[indice(t)].slice(5, 9), 0, 0, W, H);
     else if (e.ex[1] >= 0) {   // imagen fija de la pantalla (p. ej. un tweet) a pantalla completa
       const p = E.armado.proyeccion[e.ex[1]], [x, y, w, h] = p.caja, asp = W / H;
       const fase = Math.min(1, Math.max(0, (t - p.inicio) / Math.max(0.1, p.fin - p.inicio))), z = 1 + 0.06 * fase;
