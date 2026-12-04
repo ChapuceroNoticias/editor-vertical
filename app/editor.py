@@ -1586,10 +1586,101 @@ def transcribir(video, modelo, dispositivo):
         palabras = repasar_huecos(audio, palabras, modelo_listo[0], prompt)
     except Exception as e:
         log(f"No pude repasar los huecos de la transcripción ({e})")
+    try:   # lo que se dice en inglés se pasa al español (whisper lo transcribe en inglés y la IA local lo traduce)
+        palabras = traducir_ingles(audio, palabras, modelo_listo[0])
+    except Exception as e:
+        log(f"No pude revisar si hay partes en inglés ({e})")
     palabras = limpiar_transcripcion(palabras)
     aplicar_diccionario(palabras, _APRENDIDO.get("diccionario"))
     log(f"{len(palabras)} palabras transcritas")
     return palabras
+
+
+def _tramos_frase(palabras, max_seg=12.0, pausa=0.7):
+    """Agrupa las palabras en frases (por pausa, punto final o duración) → [(i0, i1)] índices inclusive."""
+    out, i0 = [], 0
+    for k in range(len(palabras)):
+        fin = k == len(palabras) - 1
+        corta = fin or palabras[k + 1]["i"] - palabras[k]["f"] > pausa or re.search(r"[.!?]$", palabras[k]["p"]) \
+            or palabras[k]["f"] - palabras[i0]["i"] > max_seg
+        if corta:
+            out.append((i0, k))
+            i0 = k + 1
+    return out
+
+
+def traducir_ingles(audio, palabras, wm, sr=16000):
+    """Busca las frases dichas en inglés (detección de idioma de whisper en cada frase), las vuelve a transcribir
+    en inglés y las traduce al español con la IA local. Las palabras en español se reparten en el tiempo de la frase
+    (cada una según su largo). Sin IA local se deja lo que whisper escribió."""
+    if not palabras or wm is None:
+        return palabras
+    frases = _tramos_frase(palabras)
+    ingles = []
+    for n, (i0, i1) in enumerate(frases):
+        a, b = palabras[i0]["i"], palabras[i1]["f"]
+        if b - a < 1.0 or i1 - i0 < 2:   # muy corta: no se puede saber el idioma
+            continue
+        if n % 5 == 0:
+            Progreso.paso(0.45, "Revisando si hay partes en inglés")
+        _, info = wm.transcribe(audio[int(max(0, a - 0.2) * sr):int((b + 0.2) * sr)], language=None,
+                                without_timestamps=True, vad_filter=False)
+        if info.language == "en" and info.language_probability >= 0.75:
+            ingles.append([a, b])
+    if not ingles:
+        return palabras
+    # frases seguidas en inglés: un solo tramo (la traducción queda más natural)
+    tramos = []
+    for a, b in ingles:
+        if tramos and a - tramos[-1][1] < 1.5:
+            tramos[-1][1] = b
+        else:
+            tramos.append([a, b])
+    log(f"{len(tramos)} parte(s) en inglés: se traducen al español")
+    ia = IA(os.environ.get("OLLAMA_URL", "http://localhost:11434"))
+    if not ia.disponible:
+        log("Sin la IA local (Ollama) no puedo traducir las partes en inglés; se queda lo que transcribió whisper")
+        return palabras
+    nuevas = list(palabras)
+    for a, b in tramos:
+        Progreso.paso(0.46, "Traduciendo al español lo que se dice en inglés")
+        segs, _ = wm.transcribe(audio[int(max(0, a - 0.2) * sr):int((b + 0.2) * sr)], language="en",
+                                word_timestamps=True, vad_filter=False, condition_on_previous_text=False)
+        off = max(0, a - 0.2)
+        en = [{"p": w.word.strip(), "i": round(w.start + off, 3), "f": round(w.end + off, 3)}
+              for sg in segs for w in (sg.words or []) if w.word.strip()]
+        if not en:
+            continue
+        grupos = [en[i0:i1 + 1] for i0, i1 in _tramos_frase(en, max_seg=8.0, pausa=0.5)]
+        textos = [" ".join(x["p"] for x in g) for g in grupos]
+        prompt = ("Traduce al español de México cada frase de esta lista (es la transcripción de un video; "
+                  "conserva nombres propios, puntuación, preguntas y exclamaciones). Devuelve SOLO un JSON "
+                  "{\"traducciones\": [\"...\"]} con exactamente " + str(len(textos)) + " frases, en el mismo orden.\n"
+                  + json.dumps(textos, ensure_ascii=False))
+        try:
+            tr = ia.json(prompt).get("traducciones") or []
+        except Exception as e:
+            log(f"No pude traducir una parte en inglés ({e})")
+            continue
+        if len(tr) != len(grupos):
+            tr = [" ".join(str(x) for x in tr)] if tr else []
+            grupos = [en] if tr else []
+        es = []
+        for g, txt in zip(grupos, tr):
+            pal = str(txt).split()
+            if not pal:
+                continue
+            ga, gb = g[0]["i"], g[-1]["f"]
+            pesos = [len(x) + 1 for x in pal]
+            tot, acc = sum(pesos), 0
+            for w, pw in zip(pal, pesos):
+                i = ga + (gb - ga) * acc / tot
+                acc += pw
+                es.append({"p": w, "i": round(i, 3), "f": round(ga + (gb - ga) * acc / tot - 0.01, 3)})
+        if es:   # cambia lo que whisper escribió en ese rato por la traducción
+            nuevas = [x for x in nuevas if not (a - 0.05 <= x["i"] < b + 0.05)] + es
+            nuevas.sort(key=lambda x: x["i"])
+    return nuevas
 
 
 # Frases que whisper inventa cuando hay música o un silencio (sobre todo al inicio): no las dijo nadie
@@ -2326,7 +2417,7 @@ def cmd_convertir(args):
 try:
     VERSION = "2026-12-04 v" + (BASE / "version.txt").read_text(encoding="utf-8-sig").strip()
 except OSError:
-    VERSION = "2026-12-04 v1.15.3"
+    VERSION = "2026-12-04 v1.16.0"
 
 # Imágenes automáticas: al analizar ya NO se buscan imágenes en internet (el video se arma igual, sin fotos).
 # Las imágenes se agregan después a mano en la pestaña Edición («Agregar imagen aquí», buscar o subir).

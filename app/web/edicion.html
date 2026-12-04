@@ -1091,7 +1091,11 @@ function componer(t, e, v) {
     else if (v) deVideoTope(v.r, e.region, ax, ay, aw, ah);
     dibujarAbajo(e, t, s, key);
   } else if (e.tipo === "imagen") {
-    if (e.ex[0] >= 0) dibujarMomento(e.ex[0], t, 0, 0, W, H);
+    if (e.ex[0] >= 0) {   // «Tiktoks Gaby»: «Dividida» va dentro de la franja (con el fondo en movimiento)
+      const mg = E.armado && E.armado.gaby && ((E.armado.momentos || [])[e.ex[0]] || {}).estilo !== "completa";
+      if (mg) { const [ax, ay, aw, ah] = area(E.areas.persona); dibujarMomento(e.ex[0], t, ax, ay, aw, ah); }
+      else dibujarMomento(e.ex[0], t, 0, 0, W, H);
+    }
     else if (e.ex[1] >= 0 && vpActual) deVideoAjustado(vpActual.r, 0, 0, W, H);
     else if (e.ex[1] >= 0) {
       const p = E.armado.proyeccion[e.ex[1]], [x, y, w, h] = p.caja, asp = W / H;
@@ -2888,7 +2892,12 @@ function pintarDifInfo() {
   const n = (E && E.difuminar || []).length, el = $("dif_info");
   if (!el) return;
   el.textContent = n ? `${n} franja(s) difuminada(s) (morado en la línea de tiempo).` : "ninguna detectada.";
-  const bar = $("difbar"); if (bar) bar.style.display = E && E.estilo === "motivacional" ? "none" : "";
+  // estilo motivacional: no lleva difuminados, salvo «Tiktoks Gaby» (a mano: no se buscan solos)
+  const gaby = !!(E && E.armado && E.armado.gaby);
+  const bar = $("difbar"); if (bar) bar.style.display = E && E.estilo === "motivacional" && !gaby ? "none" : "";
+  if ($("dif_buscar")) $("dif_buscar").style.display = gaby ? "none" : "";
+  const tb = bar && bar.querySelector("b"); if (tb) tb.textContent = gaby ? "Subtítulos o letreros que trae el video:" : "Subtítulos que trae el video de Nacho:";
+  if (gaby && !n) el.textContent = "ninguna (ponlas a mano con «＋ Difuminar aquí» sobre lo que quieras tapar).";
 }
 
 // ---------- botón «Guardar»: guarda todo lo que quedó pendiente ----------

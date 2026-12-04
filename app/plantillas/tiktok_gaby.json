@@ -82,8 +82,10 @@
   }
  },
  "momentos": {
-  "_nota": "Este estilo no lleva imágenes.",
-  "cada_seg": 0
+  "_nota": "Sin imágenes automáticas; el editor las agrega a mano en Edición (Dividida = dentro de la franja, Pantalla completa = toda la pantalla bajo el título).",
+  "cada_seg": 0,
+  "efecto": "zoom_in",
+  "intensidad": 0.1
  },
  "transicion": {
   "duracion_seg": 0.12,

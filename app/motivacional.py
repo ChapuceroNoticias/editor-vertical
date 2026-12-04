@@ -1147,7 +1147,7 @@ def analizar(args, video, pl, pl_path, trabajo):
 
     cfg_m = pl.get("momentos") or {}
     if gaby:
-        momentos = []   # «Tiktoks Gaby» no lleva imágenes
+        momentos = []   # «Tiktoks Gaby»: sin imágenes automáticas (se agregan a mano en Edición)
     elif args.imagenes or args.sin_web or not ed.IMAGENES_AUTOMATICAS:
         momentos = []   # sin imágenes automáticas: se agregan a mano en la pestaña Edición
         if not ed.IMAGENES_AUTOMATICAS:
@@ -1286,18 +1286,34 @@ def render(args, trabajo, plan, pl):
     cfg_m = pl["momentos"]
     cache_img = {}
 
-    def imagen(mom, k, fase):
+    def imagen(mom, k, fase, tam=None):
+        wi, hi = tam or (W, H)   # «Tiktoks Gaby»: la imagen puede ir solo en la franja de la persona
         p = mom["imagenes"][k]
-        clave = (p, id(mom), k)
+        clave = (p, id(mom), k, wi, hi)
         if clave not in cache_img:
             im = ed.leer_img(p)
             if im is None:
                 ed.log(f"No pude leer la imagen {p}")
-                im = np.zeros((H, W, 3), np.uint8)
+                im = np.zeros((hi, wi, 3), np.uint8)
             e = ed.encuadre_de(mom, k, 0, cfg_m, im)
-            cache_img[clave] = (ed.preparar_imagen(im, W, H, e), e)
+            cache_img[clave] = (ed.preparar_imagen(im, wi, hi, e), e)
         im, e = cache_img[clave]
-        return ed.encuadrar(im, W, H, fase, e)
+        return ed.encuadrar(im, wi, hi, fase, e)
+
+    def con_imagen(mom, frame, t, te, base, tam=None):
+        """Lo que se ve con el momento de imagen: la imagen entra girando y al final regresa la persona.
+        base(frame, t) = lo que se ve sin imagen (del mismo tamaño que la imagen)."""
+        imgs = mom["imagenes"]
+        dur = max(0.1, (mom["_ef"] - mom["_ei"]) / len(imgs))
+        if te >= mom["_ef"]:
+            return girar_entrada(imagen(mom, len(imgs) - 1, 1.0, tam), base(frame, t), (te - mom["_ef"]) / t_tr, cfg_tr)
+        k = max(0, min(int((te - mom["_ei"]) // dur), len(imgs) - 1))
+        local = te - mom["_ei"] - k * dur
+        actual = imagen(mom, k, min(1.0, local / dur), tam)
+        if local < t_tr:
+            fondo = base(frame, t) if k == 0 else imagen(mom, k - 1, 1.0, tam)
+            return girar_entrada(fondo, actual, local / t_tr, cfg_tr)
+        return actual
 
     def persona(frame, t):
         z = "cerca"
@@ -1363,6 +1379,7 @@ def render(args, trabajo, plan, pl):
     ff = ed.abrir_salida(cmd)
     vista = ed.VistaPrevia(trabajo, W, H, fps, solo_diseno=previa)
     stickers = ed.Stickers(plan.get("stickers"), W, H, trabajo) if plan.get("stickers") else None
+    difuminar = plan.get("difuminar") or []   # «Tiktoks Gaby»: franjas difuminadas puestas a mano
 
     cap = ed.lector_render(plan, info)
     (idx, n_out), ci = ed.inicio_tramo(), 0
@@ -1389,8 +1406,19 @@ def render(args, trabajo, plan, pl):
 
         if gaby:
             # fondo en movimiento, la persona en la franja, stickers, título que entra renglón por renglón y subtítulos
-            lienzo = fondo_g.cuadro(te)
-            lienzo[fy_g:fy_g + fh_g, fx_g:fx_g + fw_g] = persona(frame, t)
+            if difuminar:   # subtítulos que ya traía el video (los pone el editor a mano en «Más»)
+                ed.difuminar_cuadro(frame, t, difuminar)
+            mom = next((m for m in momentos if m["_ei"] - 1e-6 <= te < m["_ef"] + t_tr), None)
+            if mom is not None and mom.get("estilo") == "completa":   # imagen en toda la pantalla (bajo el título)
+                def base_g(fr, tt):
+                    b_ = fondo_g.cuadro(te)
+                    b_[fy_g:fy_g + fh_g, fx_g:fx_g + fw_g] = persona(fr, tt)
+                    return b_
+                lienzo = np.ascontiguousarray(con_imagen(mom, frame, t, te, base_g))
+            else:
+                lienzo = fondo_g.cuadro(te)
+                lienzo[fy_g:fy_g + fh_g, fx_g:fx_g + fw_g] = persona(frame, t) if mom is None else \
+                    con_imagen(mom, frame, t, te, persona, (fw_g, fh_g))   # imagen dentro de la franja
             limpio = None
             if stickers is not None and not previa and stickers.activos(t):
                 limpio = lienzo.copy()

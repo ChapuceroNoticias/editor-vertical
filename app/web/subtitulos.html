@@ -851,7 +851,11 @@ function componer() {
     dibujarAbajo(e, t, s, key);
   } else if (e.tipo === "imagen") {
     const pm = pantallaManual(t);
-    if (e.ex[0] >= 0) dibujarMomento(e.ex[0], t, 0, 0, W, H);
+    if (e.ex[0] >= 0) {   // «Tiktoks Gaby»: «Dividida» va dentro de la franja (con el fondo en movimiento)
+      const mg = E.armado && E.armado.gaby && ((E.armado.momentos || [])[e.ex[0]] || {}).estilo !== "completa";
+      if (mg) { const [ax, ay, aw, ah] = area(E.areas.persona); dibujarMomento(e.ex[0], t, ax, ay, aw, ah); }
+      else dibujarMomento(e.ex[0], t, 0, 0, W, H);
+    }
     else if (e.ex[1] >= 0 && pm) deVideoAjustado(pm, 0, 0, W, H);
     else if (e.ex[1] >= 0) {   // imagen fija de la pantalla (p. ej. un tweet) a pantalla completa
       const p = E.armado.proyeccion[e.ex[1]], [x, y, w, h] = p.caja, asp = W / H;
