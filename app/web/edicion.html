@@ -628,9 +628,10 @@ function aEditado(t) {
   return Math.max(0, t - q);
 }
 function aOriginal(te) { let t = te; for (const c of E.cortes) { if (t >= c.inicio - 1e-9) t += c.fin - c.inicio; else break; } return t; }
-function mmss(t) {
-  const cc = Math.round(Math.max(0, t) * 100);
-  return `${String(Math.floor(cc / 6000)).padStart(2, "0")}:${String(Math.floor(cc / 100) % 60).padStart(2, "0")}:${String(cc % 100).padStart(2, "0")}`;
+function mmss(t) {   // minuto:segundo:centésima (hora:minuto:segundo:centésima en videos de una hora o más)
+  const cc = Math.round(Math.max(0, t) * 100), p = (n) => String(n).padStart(2, "0");
+  const h = Math.floor(cc / 360000), m = Math.floor(cc / 6000) % 60, x = Math.floor(cc / 100) % 60;
+  return (h ? `${h}:` : "") + `${p(h ? m : Math.floor(cc / 6000))}:${p(x)}:${p(cc % 100)}`;
 }
 function seg(v) {
   v = String(v || "").trim().replace(",", ".");
@@ -639,6 +640,7 @@ function seg(v) {
   if (p.some(x => x !== "" && isNaN(Number(x)))) return null;
   if (p.length === 1) return Number(p[0]);
   if (p.length === 2) return Number(p[0] || 0) * 60 + Number(p[1] || 0);
+  if (p.length >= 4) return Number(p[0] || 0) * 3600 + Number(p[1] || 0) * 60 + Number(p[2] || 0) + Number((p[3] || "0").padEnd(2, "0").slice(0, 2)) / 100;
   return Number(p[0] || 0) * 60 + Number(p[1] || 0) + Number((p[2] || "0").padEnd(2, "0").slice(0, 2)) / 100;
 }
 let fuenteProxy = null;   // copia ligera sin pausas en uso (o null = video original)

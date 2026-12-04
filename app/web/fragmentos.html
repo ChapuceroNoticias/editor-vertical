@@ -70,6 +70,9 @@
   #cabezal b { position: absolute; top: 28px; left: 8px; font-size: 10.5px; background: #ff3b47; color: #fff; padding: 0 5px; border-radius: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   #entrada { position: absolute; top: 26px; bottom: 0; width: 2px; background: var(--pend); pointer-events: none; display: none; z-index: 4; }
   #entrada b { position: absolute; top: 0; left: 4px; font-size: 10.5px; background: var(--pend); color: #000; padding: 0 5px; border-radius: 4px; white-space: nowrap; }
+  #quitar_m { position: absolute; top: 26px; bottom: 0; width: 2px; background: var(--rojo); pointer-events: none; display: none; z-index: 4; }
+  #quitar_m b { position: absolute; top: 0; left: 4px; font-size: 10.5px; background: var(--rojo); color: #fff; padding: 0 5px; border-radius: 4px; }
+  #tramo_q { position: absolute; top: 26px; bottom: 0; background: rgba(255,90,90,.18); pointer-events: none; display: none; z-index: 2; }
   #tramo_a { position: absolute; top: 26px; bottom: 0; background: rgba(245,158,11,.12); pointer-events: none; display: none; z-index: 1; }
   #raton { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,.35); pointer-events: none; display: none; z-index: 4; }
   #raton b { position: absolute; bottom: 4px; left: 4px; font-size: 10.5px; background: rgba(0,0,0,.75); color: #fff; padding: 0 5px; border-radius: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -132,11 +135,18 @@
 <div class="zona">
   <div class="marco-video"><video id="vid" controls preload="metadata"></video></div>
   <div class="caja">
-    <div class="tiempo" id="t_act">0:00:00.0</div>
+    <div class="tiempo" id="t_act">00:00:00</div>
     <div class="marca" id="t_marca"></div>
+    <label class="ayuda" style="display:flex;align-items:center;gap:8px">Velocidad
+      <select id="velocidad" title="Solo para ver el video: no cambia los cortes ni la exportación">
+        <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1× normal</option>
+        <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="3">3×</option>
+      </select></label>
     <div class="teclas">
       <span><kbd>A</kbd></span><span>marca la entrada</span>
       <span><kbd>S</kbd></span><span>marca la salida → se crea el fragmento</span>
+      <span><kbd>Z</kbd></span><span>dentro de un fragmento: inicio de la parte a quitar</span>
+      <span><kbd>X</kbd></span><span>fin de la parte a quitar → el fragmento queda en dos (siguen juntos en un grupo)</span>
       <span><kbd>Espacio</kbd></span><span>reproducir / pausa</span>
       <span><kbd>←</kbd><kbd>→</kbd></span><span>5 s (con <kbd>Shift</kbd> 30 s)</span>
       <span><kbd>Supr</kbd></span><span>borra los seleccionados</span>
@@ -155,7 +165,7 @@
       <button class="btn prim" id="b_mandar" title="Corta cada fragmento marcado (un grupo se une en un solo video), lo guarda en VideosEdit con su título como nombre sin analizarlo.">✂ Exportar los marcados</button>
       <span class="ayuda" id="mandar_txt"></span>
     </div>
-    <div class="rango"><label>Desde <input id="desde" type="text" placeholder="0:00:00.0"></label><button class="btn chico" id="aqui_a">Aquí</button><label>Hasta <input id="hasta" type="text" placeholder="0:00:00.0"></label><button class="btn chico" id="aqui_b">Aquí</button><button class="btn chico" id="seleccionar">Seleccionar</button></div>
+    <div class="rango"><label>Desde <input id="desde" type="text" placeholder="00:00:00"></label><button class="btn chico" id="aqui_a">Aquí</button><label>Hasta <input id="hasta" type="text" placeholder="00:00:00"></label><button class="btn chico" id="aqui_b">Aquí</button><button class="btn chico" id="seleccionar">Seleccionar</button></div>
   </div>
 </div>
 
@@ -169,7 +179,7 @@
   <span class="sp"></span>
   <span id="resumen"></span>
 </div>
-<div id="tl"><div id="pista"><canvas id="onda_fr"></canvas><span class="onda_rot" id="onda_rot">Audio</span><div id="regla"></div><div id="tramo_a"></div><div id="entrada"><b>A</b></div><div id="raton"><b></b></div><div id="cabezal"><b></b></div></div></div>
+<div id="tl"><div id="pista"><canvas id="onda_fr"></canvas><span class="onda_rot" id="onda_rot">Audio</span><div id="regla"></div><div id="tramo_a"></div><div id="entrada"><b>A</b></div><div id="tramo_q"></div><div id="quitar_m"><b>Z</b></div><div id="raton"><b></b></div><div id="cabezal"><b></b></div></div></div>
 
 <table id="tabla-fragmentos">
   <thead><tr><th><input type="checkbox" id="todos" title="Marcar todos para exportar"></th><th>#</th><th>Tramo</th><th>Título</th><th>Estilo</th><th>Estado</th><th></th></tr></thead>
@@ -183,6 +193,7 @@ let D = null;            // datos del servidor
 let F = [];              // fragmentos (copia local)
 let sel = new Set();     // ids seleccionados
 let entrada = null;      // marca A
+let quitarZ = null;      // marca Z (inicio de la parte a quitar dentro de un fragmento): {t, id}
 let pendiente = null;    // temporizador de guardado
 let arrastre = null;
 let nuevoId = -1;
@@ -191,7 +202,10 @@ const colorGrupo = (g) => COLORES[(g - 1) % COLORES.length];
 
 const fmt = (s) => { s = Math.max(0, s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = Math.floor(s % 60);
   return `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`; };
-const fmtD = (s) => fmt(s) + "." + Math.floor((Math.max(0, s || 0) % 1) * 10);
+// minuto:segundo:centésima (hora:minuto:segundo:centésima cuando pasa de una hora)
+const fmtD = (s) => { const cc = Math.round(Math.max(0, s || 0) * 100), p = (n) => String(n).padStart(2, "0");
+  const h = Math.floor(cc / 360000), m = Math.floor(cc / 6000) % 60, x = Math.floor(cc / 100) % 60;
+  return (h ? `${h}:${p(m)}` : p(Math.floor(cc / 6000))) + `:${p(x)}:${p(cc % 100)}`; };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function estado(t, c) { $("estado").textContent = t || ""; $("estado").style.color = c === "err" ? "var(--rojo)" : c === "ok" ? "var(--ok)" : "var(--suave)"; }
 async function post(url, body) {
@@ -368,7 +382,7 @@ function pintarBloques() {
     const tit = f.grupo ? tituloGrupo(f.grupo) : f.titulo;
     b.title = `#${nums[f.id]} ${tit || "(sin título)"}  ${fmtD(f.inicio)} – ${fmtD(f.fin)}` + (f.grupo ? `  · grupo ${f.grupo}` : "");
     const tag = f.grupo ? `<span class="tag" style="background:${colorGrupo(f.grupo)}">G${f.grupo}</span>` : `<span class="tag" style="background:#ececf1">${nums[f.id]}</span>`;
-    b.innerHTML = `<div class="asa i"></div>${tag}<b>${esc(tit || "Fragmento")}</b>${alto > 34 ? `<br><span class="dur">${fmtD(f.inicio)} · ${(f.fin - f.inicio).toFixed(1)} s</span>` : ""}<div class="asa f"></div>`;
+    b.innerHTML = `<div class="asa i"></div>${tag}<b>${esc(tit || "Fragmento")}</b>${alto > 34 ? `<br><span class="dur">${fmtD(f.inicio)} · dura ${fmtD(f.fin - f.inicio)}</span>` : ""}<div class="asa f"></div>`;
     b.dataset.id = f.id;
     b.onpointerdown = (ev) => {
       ev.stopPropagation();
@@ -439,10 +453,9 @@ document.addEventListener("pointerup", () => {
   }
 });
 let buscando = null;
-// el cursor y la línea guía van de 0.10 en 0.10 s (con Alt: libre)
+// el cursor y la línea guía se mueven libres (sin saltos de 0.10 s)
 function tCursor(ev) {
-  const t = tEn(ev.clientX);
-  return ev.altKey ? t : Math.min(D.duracion, Math.round(t * 10) / 10);
+  return tEn(ev.clientX);
 }
 $("pista").addEventListener("pointerdown", (ev) => {
   if (ev.target.closest(".bloque") || ev.button !== 0) return;
@@ -489,6 +502,11 @@ function cabezal() {
     const a = Math.min(entrada, t), b = Math.max(entrada, t);
     $("tramo_a").style.display = "block"; $("tramo_a").style.left = (a * k) + "px"; $("tramo_a").style.width = ((b - a) * k) + "px";
   } else { $("entrada").style.display = "none"; $("tramo_a").style.display = "none"; }
+  if (quitarZ !== null) {   // parte a quitar de un fragmento (Z … X)
+    $("quitar_m").style.display = "block"; $("quitar_m").style.left = (quitarZ.t * k - 1) + "px";
+    const a = Math.min(quitarZ.t, t), b = Math.max(quitarZ.t, t);
+    $("tramo_q").style.display = "block"; $("tramo_q").style.left = (a * k) + "px"; $("tramo_q").style.width = ((b - a) * k) + "px";
+  } else { $("quitar_m").style.display = "none"; $("tramo_q").style.display = "none"; }
   // que el cabezal no se salga de la vista mientras se reproduce
   const tl = $("tl"), x = t * k;
   if (!$("vid").paused && (x < tl.scrollLeft || x > tl.scrollLeft + tl.clientWidth - 30)) tl.scrollLeft = x - 40;
@@ -501,6 +519,9 @@ function bucleCabezal() {
 }
 requestAnimationFrame(bucleCabezal);
 $("vid").addEventListener("timeupdate", cabezal);
+// velocidad de reproducción: solo para ver (los cortes y la exportación usan los tiempos del video, no la velocidad)
+$("velocidad").onchange = (e) => { $("vid").playbackRate = Number(e.target.value) || 1; $("velocidad").blur(); };
+$("vid").addEventListener("ratechange", () => { const r = String($("vid").playbackRate); if ([...$("velocidad").options].some(o => o.value === r)) $("velocidad").value = r; });
 $("vid").addEventListener("seeked", cabezal);
 $("tl").addEventListener("scroll", () => pintarOnda());
 window.addEventListener("resize", () => pintarOnda());
@@ -527,7 +548,7 @@ function pintarLista() {
     const gchip = f.grupo ? `<span class="gchip" style="background:${colorGrupo(f.grupo)}" title="Grupo ${f.grupo}: se exporta junto con los demás del grupo, como un solo video">G${f.grupo}</span>` : "";
     tr.innerHTML = `<td><input type="checkbox" class="m" title="Marcado para exportar" ${f.marcado !== false ? "checked" : ""}></td>
       <td style="white-space:nowrap;cursor:pointer" class="n">${i + 1}${f.sugerido ? ' <span title="Sugerido por la IA">✨</span>' : ""} ${gchip}</td>
-      <td class="num">${fmtD(f.inicio)} – ${fmtD(f.fin)}<br><span class="ayuda">${(f.fin - f.inicio).toFixed(1)} s${f.grupo && primero ? " · Grupo: "+fmtD(miembros(f.grupo).reduce((n,x)=>n+x.fin-x.inicio,0)) : ""}</span></td>
+      <td class="num">${fmtD(f.inicio)} – ${fmtD(f.fin)}<br><span class="ayuda">${fmtD(f.fin - f.inicio)}${f.grupo && primero ? " · Grupo: "+fmtD(miembros(f.grupo).reduce((n,x)=>n+x.fin-x.inicio,0)) : ""}</span></td>
       <td><input type="text" class="ti" value="${esc(primero ? f.titulo : tituloGrupo(f.grupo))}" ${primero ? "" : "disabled"}
         placeholder="${f.grupo ? "Título del video del grupo" : "Título del clip"}" title="${primero ? "Este título es el nombre del archivo al exportar" : "En un grupo se usa el título del primero"}">${f.tema ? `<div class="ayuda">${esc(f.tema)}</div>` : ""}</td>
       <td><select class="es" ${primero ? "" : "disabled"}>${D.estilos.map(e => `<option ${e === f.estilo ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></td>
@@ -579,6 +600,31 @@ function agregar(a, b, manual=false) {
 
 }
 
+// quitar una parte de en medio de un fragmento (Z … X): queda en dos fragmentos. Si ya estaba en un grupo siguen en
+// ese grupo; si no, los dos quedan en un grupo nuevo para que se sigan exportando como un solo video (sin lo quitado)
+function quitarParte(id, a, b) {
+  const f = F.find(x => x.id === id);
+  if (!f) return;
+  if (ocupado(f)) { estado("Ese fragmento se está procesando; espera a que termine.", "err"); return; }
+  a = Math.max(a, f.inicio); b = Math.min(b, f.fin);
+  if (b - a < 0.05) { estado("La parte a quitar es muy corta.", "err"); return; }
+  const queda1 = a - f.inicio > 0.05, queda2 = f.fin - b > 0.05;
+  if (!queda1 && !queda2) { estado("Eso es todo el fragmento: bórralo con Supr.", "err"); return; }
+  registrarCambio();
+  if (f.estado === "listo") f.estado = "pendiente";
+  if (queda1 && queda2) {
+    const g = f.grupo || (Math.max(0, ...F.map(x => x.grupo || 0)) + 1);
+    const otro = { ...f, id: nuevoId--, inicio: b, fin: f.fin, sugerido: false, grupo: g };
+    f.fin = a; f.grupo = g;
+    if (otro.estado === "listo") otro.estado = "pendiente";
+    F.push(otro);
+  } else if (queda1) f.fin = a;
+  else f.inicio = b;
+  F.sort((x, y) => x.inicio - y.inicio); sel = new Set([f.id]);
+  pintarTodo(); guardar();
+  estado(`Se quitó ${fmtD(b - a)} del fragmento` + (queda1 && queda2 ? (f.grupo ? ` · quedó en dos partes del grupo ${f.grupo}` : "") : "") + ".", "ok");
+}
+
 // ---------------- grupos ----------------
 function agrupar() {
   const elegidos = F.filter(f => sel.has(f.id));
@@ -612,7 +658,10 @@ function registrarCambio(antes=instantanea()){historial.push(antes); if(historia
 function restaurarHistoria(origen,destino){if(!origen.length || F.some(ocupado) || enVuelo || arrastre) return; destino.push(instantanea()); F=origen.pop(); sel=new Set(); pintarTodo(); guardar(); actualizarHistorial();}
 $("deshacer").onclick=()=>restaurarHistoria(historial,futuro);
 $("rehacer").onclick=()=>restaurarHistoria(futuro,historial);
-function leerTiempo(v){const p=v.trim().replace(",",".").split(":"); if(!v.trim() || p.length>3 || p.some(x=>!/^\d+(\.\d+)?$/.test(x))) return NaN; return p.reduce((a,b)=>a*60+Number(b),0);}
+// acepta «mm:ss:cc», «h:mm:ss:cc» y el formato anterior «h:mm:ss.d»
+function leerTiempo(v){const s=v.trim().replace(",","."); const p=s.split(":"); if(!s || p.length>4 || p.some(x=>!/^\d+(\.\d+)?$/.test(x))) return NaN;
+  if(s.includes(".") || p.length===1) return p.reduce((a,b)=>a*60+Number(b),0);
+  const cc=Number(p.pop().padEnd(2,"0").slice(0,2))/100; return p.reduce((a,b)=>a*60+Number(b),0)+cc;}
 $("aqui_a").onclick=()=>$("desde").value=fmtD($("vid").currentTime);
 $("aqui_b").onclick=()=>$("hasta").value=fmtD($("vid").currentTime);
 $("seleccionar").onclick=()=>{if(!D)return; const a=leerTiempo($("desde").value),b=leerTiempo($("hasta").value); if(!Number.isFinite(a)||!Number.isFinite(b)||a<0||b>D.duracion||b-a<1){estado("Introduce un intervalo válido de al menos 1 segundo.","err");return;} agregar(a,b,true);};
@@ -631,10 +680,21 @@ document.addEventListener("keydown", (ev) => {
     const a = Math.min(entrada, t), b = Math.max(entrada, t);
     entrada = null; $("t_marca").textContent = ""; agregar(a, b);
   }
+  else if (k === "z") {
+    const f = F.find(x => t > x.inicio + 0.05 && t < x.fin - 0.05);
+    if (!f) { estado("Z va dentro de un fragmento: pon el cursor donde empieza la parte que quieres quitar.", "err"); return; }
+    quitarZ = { t, id: f.id };
+    $("t_marca").textContent = "Quitar desde " + fmtD(t) + " · presiona X donde termina lo que se quita (Esc cancela)"; cabezal();
+  }
+  else if (k === "x") {
+    if (quitarZ === null) { estado("Primero marca con Z dónde empieza la parte a quitar.", "err"); return; }
+    const z = quitarZ; quitarZ = null; $("t_marca").textContent = "";
+    quitarParte(z.id, Math.min(z.t, t), Math.max(z.t, t)); cabezal();
+  }
   else if (k === " ") { ev.preventDefault(); v.paused ? v.play().catch(() => {}) : v.pause(); }
   else if (k === "arrowleft" || k === "arrowright") { ev.preventDefault(); v.currentTime = Math.max(0, t + (k === "arrowleft" ? -1 : 1) * (ev.shiftKey ? 30 : 5)); }
   else if ((k === "delete" || k === "backspace") && sel.size) { ev.preventDefault(); borrar([...sel]); }
-  else if (k === "escape") { entrada = null; $("t_marca").textContent = ""; sel = new Set(); pintarBloques(); pintarLista(); cabezal(); }
+  else if (k === "escape") { entrada = null; quitarZ = null; $("t_marca").textContent = ""; sel = new Set(); pintarBloques(); pintarLista(); cabezal(); }
 });
 
 // ---------------- exportar ----------------
