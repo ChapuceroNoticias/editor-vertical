@@ -1875,6 +1875,80 @@ def crear_pleca(t, d):
     return {"ok": True, "id": pid, "mensaje": f"Pleca guardada: «{nombre}». Úsala desde Stickers las veces que quieras."}
 
 
+def _nuevo_id_pleca(plan):
+    plecas = plan.get("plecas") or []
+    return 1 + max([int(p["id"][1:]) for p in plecas if str(p.get("id", "")).startswith("p") and p["id"][1:].isdigit()] or [0])
+
+
+def _recortar_libre(t, pid, caja):
+    """Saca de la imagen original de una imagen «Libre» el recorte (x, y, w, h en 0–1) → plecas/<id>.png.
+    Devuelve (ancho, alto) del recorte."""
+    orig = cv2.imread(str(Path(t) / "plecas" / f"{pid}_orig.png"), cv2.IMREAD_UNCHANGED)
+    if orig is None:
+        raise ValueError("No encontré la imagen original")
+    H0, W0 = orig.shape[:2]
+    x, y, w, h = [max(0.0, min(1.0, float(v))) for v in caja]
+    x0, y0 = int(round(x * W0)), int(round(y * H0))
+    x1, y1 = min(W0, int(round((x + w) * W0))), min(H0, int(round((y + h) * H0)))
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        raise ValueError("El recorte quedó muy chico")
+    cv2.imwrite(str(Path(t) / "plecas" / f"{pid}.png"), orig[y0:y1, x0:x1])
+    return x1 - x0, y1 - y0
+
+
+def crear_libres(t, imagenes, inicio, fin, nombre="Imagen"):
+    """Imágenes «Libre»: se guardan como pleca del trabajo (sticker de imagen, sin efecto ni movimiento) y se ponen
+    en la línea de tiempo desde el cursor, centradas; se mueven, cambian de tamaño y se recortan a mano.
+    imagenes = [(nombre, matriz BGR/BGRA)]. Se guarda la original para poder recortarla después."""
+    plan, _ = cargar(t)
+    W, H = pl_salida(plan)
+    destino = Path(t) / "plecas"
+    destino.mkdir(exist_ok=True)
+    a, b = max(0.0, float(inicio)), min(float(plan["info"]["duracion"]), float(fin))
+    if b - a < 0.1:
+        raise ValueError("No cabe aquí: estás al final del video.")
+    paso = (b - a) / max(1, len(imagenes))
+    nuevas, stk = [], []
+    for k, (nom, im) in enumerate(imagenes):
+        n = _nuevo_id_pleca({"plecas": (plan.get("plecas") or []) + nuevas})
+        pid = f"p{n}"
+        cv2.imwrite(str(destino / f"{pid}_orig.png"), im)
+        w, h = _recortar_libre(t, pid, [0, 0, 1, 1])
+        nuevas.append({"id": pid, "nombre": (str(nom or "").strip() or f"{nombre} {n}")[:40], "ancho": w, "alto": h,
+                       "libre": True, "recorte": [0, 0, 1, 1]})
+        prop = h / w
+        tam = min(0.8, 0.55 * H / (prop * W))   # cabe holgada en el video vertical
+        stk.append({"tipo": f"pleca:{pid}", "inicio": a + k * paso, "fin": a + (k + 1) * paso, "x": 0.5, "y": 0.5,
+                    "tam": tam, "prop": prop, "rot": 0, "color": "#ffffff", "espejo": False, "relleno": False})
+    respaldar(t)
+    plan["plecas"] = (plan.get("plecas") or []) + nuevas
+    guardar_plan(t, plan)
+    guardar_stickers(t, (plan.get("stickers") or []) + stk)
+    return {"ok": True, "ids": [x["id"] for x in nuevas],
+            "mensaje": "Imagen libre puesta: muévela y cambia su tamaño en la vista previa o en Stickers."}
+
+
+def pl_salida(plan):
+    pl = plantilla(plan)
+    return int(pl["salida"].get("ancho", 1080)), int(pl["salida"].get("alto", 1920))
+
+
+def recortar_libre(t, pid, caja):
+    """Nuevo recorte de una imagen «Libre» (también ajusta la forma de donde ya se usa)."""
+    plan, _ = cargar(t)
+    p = next((x for x in plan.get("plecas") or [] if x.get("id") == pid and x.get("libre")), None)
+    if p is None:
+        raise ValueError("Esa imagen no se puede recortar")
+    w, h = _recortar_libre(t, pid, caja)
+    respaldar(t)
+    p.update(ancho=w, alto=h, recorte=[round(float(v), 4) for v in caja])
+    for s_ in plan.get("stickers") or []:
+        if s_.get("tipo") == f"pleca:{pid}":
+            s_["prop"] = round(h / w, 4)
+    guardar_plan(t, plan)
+    return {"ok": True, "mensaje": "Imagen recortada."}
+
+
 def borrar_pleca(t, pid):
     """Quita la pleca del trabajo y todos los stickers que la usan."""
     plan, _ = cargar(t)
@@ -1884,6 +1958,7 @@ def borrar_pleca(t, pid):
     plan["stickers"] = [s for s in plan.get("stickers") or [] if s.get("tipo") != tipo]
     guardar_plan(t, plan)
     (Path(t) / "plecas" / f"{pid}.png").unlink(missing_ok=True)
+    (Path(t) / "plecas" / f"{pid}_orig.png").unlink(missing_ok=True)
     return {"ok": True, "mensaje": "Pleca borrada."}
 
 
@@ -3331,17 +3406,57 @@ def crear_app():
         t = validar(d.get("t"))
         return _ok(lambda: crear_pleca(t, d))
 
+    @app.post("/edi/libre")
+    async def edi_libre(request: Request):
+        """Imágenes «Libre» subidas desde la PC."""
+        form = await request.form()
+        t = validar(form.get("t"))
+        ims = []
+        for f in form.getlist("archivos"):
+            if not hasattr(f, "read"):
+                continue
+            im = cv2.imdecode(np.frombuffer(await f.read(), np.uint8), cv2.IMREAD_UNCHANGED)
+            if im is not None:
+                ims.append((Path(f.filename or "").stem, im))
+        if not ims:
+            raise HTTPException(400, "No pude leer la imagen (usa JPG, PNG o WEBP)")
+        return _ok(lambda: crear_libres(t, ims, float(form.get("inicio")), float(form.get("fin"))))
+
+    @app.post("/edi/libre_captura")
+    def edi_libre_captura(d: dict = Body(...)):
+        """Imagen «Libre» con la captura del video en el cursor (cuadro completo; luego se recorta)."""
+        t = validar(d.get("t"))
+        plan, _ = cargar(t)
+        info = plan["info"]
+        tiempo = max(0.0, min(float(d["tiempo"]), float(info["duracion"]) - 0.05))
+        i = max(0, min(int(tiempo * float(info["fps"]) + 0.0001), int(info["cuadros"] or 1) - 1))
+        lector = ed.Lector(plan["video"], info, i, i + 1)
+        try:
+            ok, frame = lector.read()
+        finally:
+            lector.release()
+        if not ok:
+            raise HTTPException(500, "No se pudo tomar la captura")
+        return _ok(lambda: crear_libres(t, [("Captura", frame)], float(d["inicio"]), float(d["fin"]), "Captura"))
+
+    @app.post("/edi/libre_recorte")
+    def edi_libre_recorte(d: dict = Body(...)):
+        t = validar(d.get("t"))
+        return _ok(lambda: recortar_libre(t, str(d.get("id") or ""), d.get("caja") or [0, 0, 1, 1]))
+
     @app.post("/edi/pleca_borrar")
     def edi_pleca_borrar(d: dict = Body(...)):
         t = validar(d.get("t"))
         return _ok(lambda: borrar_pleca(t, str(d.get("id") or "")))
 
     @app.get("/edi/pleca_img")
-    def edi_pleca_img(t: str, id: str):
+    def edi_pleca_img(t: str, id: str, orig: int = 0):
         t = validar(t)
         if not _re.fullmatch(r"p\d+", id or ""):
             raise HTTPException(404, "Pleca no válida")
         f = Path(t) / "plecas" / f"{id}.png"
+        if orig and (Path(t) / "plecas" / f"{id}_orig.png").exists():   # imagen «Libre» sin recortar
+            f = Path(t) / "plecas" / f"{id}_orig.png"
         if not f.exists():
             raise HTTPException(404, "No existe esa pleca")
         return FileResponse(f, headers={"Cache-Control": "no-store"})
@@ -3590,6 +3705,15 @@ def barra(frac=None, etapa="", estado="trabajando", detalle=""):
         if estado == "trabajando" else etapa
     extra = (f'<div style="margin-top:6px;font-size:12px;color:#FF8C8F;white-space:pre-wrap">{detalle}</div>'
              if detalle else "")
+    if estado != "trabajando":   # terminado: caja con palomita (o tache), título corto y el detalle abajo
+        limpio = etapa.lstrip("✓✔⛔⚠ ").strip()
+        tit, _, resto = limpio.partition(":") if ":" in limpio[:60] else (limpio, "", "")
+        ico = ('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3DD68C" stroke-width="2.4" aria-hidden="true">'
+               '<path d="M5 12l5 5L20 7"/></svg>' if estado == "listo" else
+               '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF6B6F" stroke-width="2.4" aria-hidden="true">'
+               '<path d="M6 6l12 12M18 6L6 18"/></svg>')
+        return (f'<div class="barra-prog fin {estado}" title="{limpio.replace(chr(34), "")}">{ico}<div class="bp-txt">'
+                f'<b>{tit.strip()}</b>{f"<span>{resto.strip()}</span>" if resto.strip() else ""}</div>{extra}</div>')
     return (f'<div class="barra-prog" style="padding:2px 0;font-family:Geist,system-ui,sans-serif">'
             f'<div style="font-weight:500;font-size:13.5px;margin-bottom:8px;color:{color}">{texto}</div>'
             f'<div style="background:#1D1D22;border-radius:999px;height:6px;overflow:hidden">'
@@ -4211,8 +4335,15 @@ def opciones_recientes(n=8):
             titulo = " ".join((plan.get("titulo") or "").split())
         except Exception:
             est, titulo = "", ""
-        listo = " · exportado" if exportado_de(ruta) else ""
-        out.append((f"{titulo or nombre}   ·   {est or 'trabajo'} · {hace_cuanto(p.stat().st_mtime)}{listo}", ruta))
+        estado = "exportado" if exportado_de(ruta) else ""
+        try:
+            rv = revision.estado_de(ruta)
+            if rv and rv.get("texto") and not estado:
+                estado = rv["texto"].lower()
+        except Exception:
+            pass
+        out.append((f"{titulo or nombre}   ·   {est or 'trabajo'} · {hace_cuanto(p.stat().st_mtime)}"
+                    f" · {estado or 'en edición'}", ruta))
     return out
 
 
@@ -4247,6 +4378,74 @@ def html_revision():
     return "".join(h)
 
 
+# ---------- acabado de las maquetas (inicio): aviso en caja, recientes en tarjeta, versión en tarjeta ----------
+MAQUETA_CSS = """
+/* aviso de arriba a la derecha: tarjeta mientras trabaja; verde (o roja) con palomita al terminar */
+#progreso_caja:has(.barra-prog) { background: #0B0B0D; }
+#progreso_caja #progreso:has(.barra-prog:not(.fin)) { background: #131317 !important; border: 1px solid #222228 !important;
+  border-radius: 12px !important; padding: 10px 14px !important; }
+.barra-prog.fin { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px !important; border-radius: 12px;
+  background: #121915; border: 1px solid #1F3A2B; font-family: Geist, system-ui, sans-serif; }
+.barra-prog.fin.error { background: #1A1213; border-color: #4A2326; }
+.barra-prog.fin svg { flex: 0 0 auto; }
+.barra-prog.fin .bp-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.barra-prog.fin .bp-txt b { font-size: 13px; font-weight: 600; color: #DFF7EA; }
+.barra-prog.fin.error .bp-txt b { color: #FFD6D7; }
+.barra-prog.fin .bp-txt span { font-size: 12px; color: #9CCBB0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.barra-prog.fin.error .bp-txt span { color: #E8A9AB; white-space: normal; }
+#progreso_caja:has(.barra-prog.fin) #btn_cancelar { height: 32px !important; min-height: 32px !important; }
+/* trabajos recientes: tarjeta con miniatura, título y estado de color */
+#col_recientes { background: #131317 !important; border: 1px solid #222228 !important; border-radius: 16px !important;
+  padding: 18px !important; gap: 10px !important; align-self: flex-start; }
+.rec-tit { display: flex; align-items: center; gap: 8px; font: 600 14px "Geist", sans-serif; color: #EDEDF0; letter-spacing: .02em; }
+#recientes .wrap { border-top: 0 !important; gap: 2px !important; }
+#recientes .wrap label { border: 0 !important; border-radius: 10px !important; padding: 8px !important; }
+#recientes .wrap label:hover { background: #1A1A1F !important; }
+.rec-fila { display: flex; gap: 12px; align-items: center; min-width: 0; width: 100%; }
+.rec-mini { width: 54px; height: 54px; border-radius: 8px; background: #26262C; flex-shrink: 0; display: flex; align-items: flex-end; overflow: hidden; }
+.rec-mini i { display: block; width: 100%; height: 12px; background: #E5252A; }
+.rec-txt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rec-txt b { font: 600 13px "Geist", sans-serif; color: #EDEDF0; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rec-txt span { font: 400 12px "Geist", sans-serif; color: #A1A1AA; }
+.rec-txt em { font-style: normal; }
+#otro_trabajo { background: #0E0E11 !important; border: 1px solid #2A2A31 !important; border-radius: 10px !important; margin-top: 6px; }
+#otro_trabajo > button, #otro_trabajo .label-wrap { padding: 10px 14px !important; color: #C9C9CF !important; font: 400 14px "Geist", sans-serif !important; }
+#otro_trabajo ::-webkit-scrollbar { display: none; }
+/* versión en tarjeta, al pie del menú */
+#nav .carpeta { margin: 0 4px 6px; padding: 12px; border-radius: 10px; background: #16161A; border: 1px solid #222228;
+  color: #A1A1AA; word-break: normal; }
+#nav .carpeta .ver { display: block; color: #EDEDF0; font: 600 12px "Geist", sans-serif; }
+#nav .carpeta b { font: 400 12px "Geist", sans-serif; color: #A1A1AA; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* botón principal más grande */
+#btn_procesar { min-height: 48px !important; padding: 0 26px !important; border-radius: 12px !important; font-size: 15px !important; font-weight: 700 !important; }
+"""
+TEMA_CSS = TEMA_CSS + MAQUETA_CSS
+
+MAQUETA_JS = """
+  // trabajos recientes: cada renglón con miniatura, título en negritas y estado de color (el texto viene «título · estilo · cuándo · estado»)
+  const COL_EST = { 'exportado': '#3DD68C', 'listo para subir': '#3DD68C', 'renderizado': '#3DD68C', 'por revisar': '#F2A33A',
+                    'en revisión': '#F2A33A', 'regresado al editor': '#FF6B6F' };
+  setInterval(() => {
+    document.querySelectorAll('#recientes .wrap label').forEach(l => {
+      const sp = [...l.querySelectorAll('span')].find(x => !x.closest('.rec-fila') && x.textContent.includes('   ·   '));
+      if (!sp || l.dataset.rec === sp.textContent) return;
+      l.dataset.rec = sp.textContent; l.querySelectorAll('.rec-fila').forEach(x => x.remove());
+      const [tit, resto] = sp.textContent.split('   ·   ');
+      const partes = (resto || '').split(' · '), est = partes.length > 2 ? partes.pop() : '';
+      const f = document.createElement('span'); f.className = 'rec-fila';
+      const m = document.createElement('span'); m.className = 'rec-mini'; m.append(document.createElement('i'));
+      const tx = document.createElement('span'); tx.className = 'rec-txt';
+      const b = document.createElement('b'); b.textContent = tit; b.title = tit;
+      const me = document.createElement('span'); me.textContent = partes.join(' · ') + (est ? ' · ' : '');
+      if (est) { const e = document.createElement('em'); e.textContent = est; e.style.color = COL_EST[est] || '#A1A1AA'; me.append(e); }
+      tx.append(b, me); f.append(m, tx);
+      sp.style.display = 'none'; sp.after(f);
+    });
+  }, 500);
+"""
+TEMA_JS = TEMA_JS.rstrip()[:-1] + MAQUETA_JS + "}"
+
+
 def construir():
     extra = {"theme": tema(), "css": TEMA_CSS, "js": TEMA_JS} if _TEMA_EN_BLOCKS else {}
     with gr.Blocks(title="Editor vertical · El Chapucero", fill_width=True, **extra) as demo:
@@ -4260,8 +4459,10 @@ def construir():
                                          size="sm") for k, txt in NAV]
                 btn_liberar = gr.Button("Liberar memoria", elem_id="btn_liberar", size="sm")
                 gr.HTML(AYUDA_LATERAL)
-                gr.HTML(f'<div class="relleno"></div><div class="carpeta"><span class="ver">v {ed.VERSION}</span>'
-                        f'Carpeta<b>{CARPETA_VIDEOS}</b></div>')
+                cv_ = Path(str(CARPETA_VIDEOS))
+                gr.HTML(f'<div class="relleno"></div><div class="carpeta" title="Carpeta: {cv_}">'
+                        f'<span class="ver">v{ed.VERSION.split(" v")[-1]}</span>'
+                        f'<b>{cv_.name} · {"Escritorio" if cv_.parent.name.lower() in ("desktop", "escritorio") else cv_.parent.name}</b></div>')
                 btn_cerrar = gr.Button("Cerrar", elem_id="btn_cerrar", size="sm")
             # Cerrar: detiene todo lo que esté trabajando, apaga la plataforma y deja la pestaña en blanco
             btn_cerrar.click(None, None, None, js=JS_CERRAR)
@@ -4299,16 +4500,18 @@ def construir():
                                         ruta_video = gr.Dropdown(label="Video", choices=opciones_videos(), value=None,
                                                                  allow_custom_value=True, filterable=True, scale=5)
                                         btn_refrescar = gr.Button("↻", scale=0, min_width=48)
-                                    titulo_nuevo = gr.Textbox(label="Título  ·  Shift+Enter = otro renglón (hasta 3)", lines=1, max_lines=3,
+                                    titulo_nuevo = gr.Textbox(label="Título", info="· Shift+Enter = otro renglón (hasta 3)", lines=1, max_lines=3,
                                                               placeholder="En «Tiktoks Yair»: arriba – abajo (en «Solo subtítulos» no hace falta)")
                                     estilo_edicion = gr.Radio(ORDEN_ESTILOS, value="Clips Chapuceros", label="Estilo de edición",
                                                               elem_id="estilo")
                                     with gr.Row(elem_id="fila_procesar", equal_height=True):
                                         usar_gpu = gr.Checkbox(label="Solo tarjeta gráfica · no usa el procesador", value=GPU_INICIAL)
-                                        btn_procesar = gr.Button("Analizar video  →", variant="primary", elem_id="btn_procesar",
+                                        btn_procesar = gr.Button("▶  Analizar video", variant="primary", elem_id="btn_procesar",
                                                                  scale=0, min_width=200)
-                                with gr.Column(scale=2):
-                                    gr.HTML('<div class="etiqueta">Trabajos recientes</div>')
+                                with gr.Column(scale=2, elem_id="col_recientes"):
+                                    gr.HTML('<div class="rec-tit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" '
+                                            'stroke="#E5252A" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/>'
+                                            '<path d="M12 7v5l3 2"/></svg>Trabajos recientes</div>')
                                     recientes = gr.Radio(choices=opciones_recientes(), value=None, show_label=False,
                                                          elem_id="recientes")
                                     with gr.Accordion("Abrir otro trabajo", open=False, elem_id="otro_trabajo"):
@@ -4455,12 +4658,15 @@ def construir():
                 rv = revision.estado_de(t)
             except Exception:
                 rv = None
-            rev = f" · {rv['texto']}" + (f" ({rv['revisa']})" if rv.get("revisa") else "") if rv else ""
+            col_rev = {"por_revisar": "#F2A33A", "en_revision": "#F2A33A", "regresado": "#FF6B6F",
+                       "renderizado": "#3DD68C", "aprobado": "#3DD68C"}.get((rv or {}).get("estado"), "#9A9AA3")
+            rev = (f" · <span style='color:{col_rev}'>{rv['texto']}"
+                   + (f" ({rv['revisa']})" if rv.get("revisa") else "") + "</span>") if rv else ""
             if rv and rv.get("nota"):
                 rev += f"<br><b style='color:#FF8C8F'>Nota del revisor:</b> {rv['nota']}"
             return (f"**{plan.get('titulo') or Path(plan['video']).stem}**  \n"
                     f"<span style='color:#9A9AA3;font-size:12.5px'>{Path(plan['video']).name}"
-                    f"{' · ' + est if est else ''}{' · exportado' if final else ''}{rev}</span>")
+                    f"{' · ' + est if est else ''}{' · <span style=\'color:#3DD68C\'>exportado</span>' if final else ''}{rev}</span>")
 
         def todo_ui(t):
             """Valores para refrescar la interfaz con el trabajo t."""

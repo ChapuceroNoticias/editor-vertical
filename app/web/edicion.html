@@ -221,6 +221,43 @@
   #b_captura { flex-shrink: 0; margin-left:auto; }
   @media (max-width: 1000px) { .previa_barra { width: min(320px, 100%); } }
   body.incrustado #estado, body.incrustado #version, body.incrustado .leyenda { display: none !important; }
+  /* ---------- acabado de las maquetas ---------- */
+  .barra { margin: 10px 12px 0 14px; border-radius: 12px; background: #131317; border: 1px solid #222228; padding: 8px 12px; }
+  .tit_aj { gap: 8px; }
+  .tit_aj .grupo { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border-radius: 9px; border: 1px solid #26262C; }
+  .tit_aj .grupo > span { margin: 0 4px 0 6px; font-size: 11px; color: #A1A1AA; text-transform: none; letter-spacing: 0; }
+  .tit_aj .grupo .btn.mini { height: 26px; min-width: 26px; border: 0; background: #1F1F25; }
+  .tit_aj .grupo input { height: 26px; border: 0; background: transparent; width: 54px; font-size: 12.5px; }
+  .sep_v { width: 1px; height: 26px; background: #2A2A31; flex: 0 0 1px; }
+  .barra .btn.ico { border: 1px solid #2A2A31; background: #1B1B20; }
+  #b_guardar_todo.prim, #b_guardar_todo.prim:hover:not(:disabled) { background: var(--acento); border-color: var(--acento); color: #fff; font-weight: 700; }
+  #b_guardar_todo.prim:hover:not(:disabled) { background: var(--acento2); border-color: var(--acento2); }
+  #b_render.marcado { background: #241B0E; border-color: #6B4A16; color: #F2A33A; font-weight: 600; }
+  .escenario { border: 1px solid #26262C; border-radius: 12px; }
+  .rot_original { position: absolute; right: 12px; bottom: 10px; color: #8A8A93; font-size: 12px; pointer-events: none;
+    text-shadow: 0 1px 3px #000; }
+  .inspector { background: #131317; border-color: #222228 !important; }
+  .pestanas { background: #131317; }
+  .op.activo { background: #1E2A44; border-color: #3B82F6; color: #fff; font-weight: 600; }
+  .controles { margin: 0 12px 0 14px; padding: 8px 10px !important; border-radius: 12px; background: #131317; border: 1px solid #222228; }
+  .linea { padding: 12px 12px 0 14px; }
+  .lin_marco { display: flex; border-radius: 12px; background: #131317; border: 1px solid #222228; overflow: hidden; }
+  .lin_etq { position: relative; flex: 0 0 120px; background: #151519; border-right: 1px solid #222228; }
+  .lin_etq span { position: absolute; left: 0; right: 0; display: flex; align-items: center; padding: 0 12px; font-size: 12px;
+    color: #B4B4BC; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lin_pista { flex: 1; min-width: 0; }
+  #linea { border: 0 !important; border-radius: 0 !important; background: #131317 !important; }
+  .lin_pista .desliza { margin: 4px 8px 6px; }
+  .barras_bajo { display: flex; flex-wrap: wrap; gap: 10px; padding: 10px 12px 0 14px; }
+  .barras_bajo .segbar { flex: 1 1 380px; min-width: 0; margin: 0; padding: 8px 12px !important; border-radius: 12px; background: #131317;
+    border: 1px solid #222228; flex-wrap: wrap; }
+  .barras_bajo .segbar > b { font-size: 13px; }
+  .barras_bajo .segbar { flex-wrap: nowrap; }
+  .barras_bajo .segbar > * { flex-shrink: 0; }
+  #aud_info, #seg_info { flex: 1 1 60px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #8A8A93; }
+  #segbar > span.sub:last-child { display: none; }
+  #aud_vol { width: 90px !important; }
+  .barras_bajo .segbar .btn { height: 30px; padding: 0 10px; border: 1px solid #2A2A31; background: #1B1B20; }
 </style>
 </head>
 <body>
@@ -228,10 +265,11 @@
   <label class="campo_titulo"><span>Título</span><textarea id="titulo" rows="1" placeholder="Título del video (Enter = otro renglón, hasta 3)"></textarea></label>
   <button class="btn" id="b_titulo">Guardar título</button>
   <span class="tit_aj" title="Tamaño de la letra del título (vacío = automático; si no cabe en su área, se achica) y espacio entre renglones">
-    <span>Letra</span><button class="btn mini" id="tt_menos">−</button><input id="tt_tam" type="number" min="12" max="600" placeholder="auto"><button class="btn mini" id="tt_mas">+</button><button class="btn mini" id="tt_auto" title="Volver al tamaño automático">A</button>
-    <span>Interlineado</span><button class="btn mini" id="ti_menos">−</button><b id="ti_val">0</b><button class="btn mini" id="ti_mas">+</button>
+    <span class="grupo"><span>Letra</span><button class="btn mini" id="tt_menos">−</button><input id="tt_tam" type="number" min="12" max="600" placeholder="auto"><button class="btn mini" id="tt_mas">+</button><button class="btn mini" id="tt_auto" title="Volver al tamaño automático">A</button></span>
+    <span class="grupo"><span>Interlineado</span><button class="btn mini" id="ti_menos">−</button><b id="ti_val">0</b><button class="btn mini" id="ti_mas">+</button></span>
   </span>
   <span id="estado"></span>
+  <span class="sep_v" aria-hidden="true"></span>
   <button class="btn ico" id="b_deshacer" title="Regresa el último cambio guardado (Ctrl+Z)" aria-label="Deshacer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
   <button class="btn ico" id="b_rehacer" title="Vuelve a hacer lo que deshiciste (Ctrl+Y)" aria-label="Rehacer"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
   <button class="btn ico" id="b_atajos" title="Atajos de teclado" aria-label="Atajos de teclado">?</button>
@@ -249,6 +287,7 @@
     <div class="escenario" id="escenario">
       <video id="video" preload="auto" playsinline></video>
       <canvas id="capa"></canvas>
+      <span class="rot_original">Video original</span>
     </div>
     <aside class="inspector" id="panel">
     <nav class="pestanas" id="pestanas" aria-label="Herramientas"></nav>
@@ -322,7 +361,13 @@
           <div class="ops" id="n_ops">
             <button class="op activo" data-v="dividida">Dividida</button><button class="op" data-v="completa">Pantalla completa</button>
             <button class="op" data-v="arriba" title="La imagen va arriba, en el lugar de Nacho; abajo sigue la pantalla o la imagen que toque">Arriba (en lugar de Nacho)</button>
+            <button class="op" data-v="libre" title="La imagen tal cual, encima del video: la pones donde quieras, del tamaño que quieras y la recortas si hace falta. Sin zoom ni movimiento y sin cambiar la pantalla">Libre</button>
           </div>
+        </div>
+        <div class="sub" id="n_libre_ayuda" style="display:none"><b>Libre</b>: la imagen va encima del video, sin zoom ni
+          movimiento y sin cambiar la pantalla. Después la mueves y cambias su tamaño en la vista previa (o en Stickers) y la
+          recortas con «✂ Recortar». La captura toma el cuadro completo del video y abre el recorte.</div>
+        <div class="fila" style="display:none">
         </div>
         <div class="sub" style="margin-top:4px"><b>Opción 1 · Desde tu computadora</b></div>
         <div class="fila">
@@ -347,8 +392,9 @@
         Su bloque rosa en la línea de tiempo se mueve y se estira como los demás.</div>
       <div class="stk_lib" id="stk_lib"></div>
       <div class="separador"></div>
-      <div class="sub"><b>Plecas</b> · el nombre del entrevistado, recortado del video. Se guarda en este trabajo y se usa
-        las veces que quieras (cada que sale el entrevistado), y se mueve por toda la pantalla como cualquier sticker.</div>
+      <div class="sub"><b>Plecas e imágenes libres</b> · la pleca es el nombre del entrevistado, recortado del video; las
+        imágenes libres son las que pusiste con Imagen › Libre. Se guardan en este trabajo, se usan las veces que quieras
+        y se mueven por toda la pantalla como cualquier sticker.</div>
       <div class="fila">
         <button class="btn" id="pl_nueva" title="Pausa el video y dibuja un recuadro sobre la pleca en el video original (arriba)">＋ Pleca desde el video</button>
         <input type="text" id="pl_nombre" placeholder="Nombre" style="flex:1;min-width:0">
@@ -360,8 +406,11 @@
         <div class="stk_colores" id="stk_colores"></div>
         <div class="fila" id="pl_ctrl" style="display:none;flex-direction:column;align-items:stretch;gap:8px">
           <label style="flex-direction:row;align-items:center;gap:6px">Tamaño<input type="range" id="pl_tam" min="20" max="120" step="1" style="flex:1"><b id="pl_tam_txt"></b></label>
-          <label style="flex-direction:row;align-items:center;gap:6px">Posición<input type="range" id="pl_pos" min="0" max="100" step="0.5" style="flex:1"><b id="pl_pos_txt"></b></label>
-          <label style="flex-direction:row;align-items:center;gap:6px" title="Si la pleca es más chica que el video, estira el color de sus orillas (blanco y azul) hasta los lados"><input type="checkbox" id="pl_relleno"> Rellenar a lo ancho (los colores de la pleca llegan hasta las orillas)</label>
+          <label style="flex-direction:row;align-items:center;gap:6px"><span id="pl_pos_lbl">Posición</span><input type="range" id="pl_pos" min="0" max="100" step="0.5" style="flex:1"><b id="pl_pos_txt"></b></label>
+          <label style="flex-direction:row;align-items:center;gap:6px" id="pl_posx_fila">Horizontal<input type="range" id="pl_posx" min="0" max="100" step="0.5" style="flex:1"><b id="pl_posx_txt"></b></label>
+          <div class="fila" id="pl_libre_fila"><button class="btn" id="pl_recortar" title="Elegir qué parte de la imagen se ve">✂ Recortar</button>
+            <button class="btn" id="pl_completa" title="Que llene todo el ancho del video">↔ Todo el ancho</button></div>
+          <label id="pl_relleno_fila" style="flex-direction:row;align-items:center;gap:6px" title="Si la pleca es más chica que el video, estira el color de sus orillas (blanco y azul) hasta los lados"><input type="checkbox" id="pl_relleno"> Rellenar a lo ancho (los colores de la pleca llegan hasta las orillas)</label>
         </div>
         <div class="fila" id="stk_fila_ancho"><label style="flex:1;flex-direction:row;align-items:center;gap:6px">Ancho<input type="range" id="stk_ancho" min="3" max="120" step="1"><b id="stk_ancho_txt"></b></label></div>
         <div class="fila" id="stk_fila_alto"><label style="flex:1;flex-direction:row;align-items:center;gap:6px">Alto<input type="range" id="stk_alto" min="3" max="150" step="1"><b id="stk_alto_txt"></b></label>
@@ -503,18 +552,19 @@
         <input type="range" id="vol_voz" min="0" max="200" step="5" value="100"> <b id="vol_voz_txt">100%</b></label>
     </span>
   </div>
-  <div class="linea"><canvas id="linea"></canvas>
-    <div class="desliza" id="desliza" title="Arrastra para moverte por el video cuando la línea de tiempo está acercada (Ctrl + rueda)"><div id="desliza_p"></div></div></div>
+  <div class="linea"><div class="lin_marco"><div class="lin_etq" id="lin_etq"></div><div class="lin_pista"><canvas id="linea"></canvas>
+    <div class="desliza" id="desliza" title="Arrastra para moverte por el video cuando la línea de tiempo está acercada (Ctrl + rueda)"><div id="desliza_p"></div></div></div></div></div>
+  <div class="barras_bajo">
   <div class="segbar" id="audbar">
-    <b>Audio:</b>
-    <span id="aud_info" class="sub">Shift + arrastrar en «Audio» separa una sección para silenciarla o cambiarle el volumen.</span>
+    <b>Audio</b>
+    <span id="aud_info" class="sub">Shift + arrastrar en «Audio»</span>
     <button class="btn" id="aud_mute" disabled title="Silencia (o regresa el sonido de) la sección seleccionada">🔇 Silenciar</button>
     <span class="sub">Volumen</span><input type="range" id="aud_vol" min="0" max="300" step="5" value="100" disabled style="width:140px">
     <span id="aud_vol_txt" class="sub">100%</span>
     <button class="btn" id="aud_quitar" disabled title="Quita la sección (vuelve al volumen normal) (Supr)">Quitar sección</button>
   </div>
   <div class="segbar" id="segbar">
-    <b>Segmento del video:</b>
+    <b>Segmento</b>
     <span id="seg_info" class="sub">Clic en un bloque gris (o Shift + arrastrar en «Pantalla») para seleccionar un pedazo del video.</span>
     <button class="btn" id="seg_cortar" title="Quita ese pedazo del video y lo guarda para pegarlo en otro lugar (Ctrl+X)">Cortar</button>
     <button class="btn" id="seg_copiar" title="Lo guarda para pegarlo en otro lugar sin quitarlo (Ctrl+C)">Copiar</button>
@@ -522,6 +572,7 @@
     <button class="btn" id="seg_duplicar" title="Lo repite justo después (Ctrl+D)">Duplicar</button>
     <button class="btn" id="seg_quitar" title="Quita ese pedazo del video sin guardarlo (como «Quitar tramo»; se puede restaurar) (Supr)">Quitar</button>
     <span class="sub">· Arrástralo para moverlo (con <b>Ctrl</b> al soltar deja una copia)</span>
+  </div>
   </div>
   <div class="leyenda">
     <span><i style="background:var(--c-completa)"></i>Pantalla completa</span>
@@ -571,6 +622,20 @@
       <b>Inicio / Fin</b> principio o final<br>
       <b>Tab</b> seleccionar el siguiente bloque · <b>Esc</b> quitar la selección<br>
       <b>Alt</b> mientras arrastras: sin imán · <b>Ctrl+S</b>: todo se guarda solo
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="m_recorte">
+  <div class="caja" style="height:auto;max-height:94vh;width:min(980px,96vw)">
+    <div class="cab"><b>Recortar la imagen</b><span class="sub">Arrastra para dibujar qué parte se ve</span></div>
+    <div style="padding:12px;display:flex;justify-content:center;background:#000">
+      <canvas id="rc_lienzo" style="max-width:100%;max-height:70vh;cursor:crosshair;touch-action:none"></canvas>
+    </div>
+    <div class="fila" style="padding:10px 12px;justify-content:flex-end;gap:8px">
+      <button class="btn" id="rc_todo">Sin recorte</button>
+      <button class="btn" id="rc_cancelar">Cancelar</button>
+      <button class="btn prim" id="rc_aplicar">Aplicar recorte</button>
     </div>
   </div>
 </div>
@@ -1293,6 +1358,7 @@ function pintarSegbar() {
   $("seg_info").textContent = hay ? `${segSel ? "" : "Bloque de Pantalla: "}${mmss(r[0])} – ${mmss(r[1])} (${(r[1] - r[0]).toFixed(2)} s) · se copia con todo lo que tiene encima`
     : (pp ? `Hay un pedazo copiado (${pp.duracion.toFixed(1)} s). Shift + arrastrar en «Pantalla» selecciona otro.`
           : "Clic en un bloque gris (o Shift + arrastrar en «Pantalla») para seleccionar un pedazo del video.");
+  $("seg_info").title = $("seg_info").textContent + " · Arrástralo para moverlo (con Ctrl al soltar deja una copia).";
   $("segbar").style.display = X && X.estilo === "solo_subtitulos" ? "none" : "";
 }
 let montajeOcupado = false;
@@ -1376,6 +1442,20 @@ function iniciarDeslizador() {
     vista = [vista[0] + dt, vista[1] + dt]; acotarVista();
   }, { passive: false });
 }
+let etqHechas = false;
+function pintarEtiquetasLinea(nombres) {   // columna de la izquierda con el nombre de cada carril (alineado al lienzo)
+  if (etqHechas) return;
+  const col = $("lin_etq");
+  if (!col) return;
+  etqHechas = true;
+  col.innerHTML = "";
+  for (const [c, [y, h]] of Object.entries(CARRILES)) {
+    const e = document.createElement("span");
+    e.textContent = { m2: "Imágenes 2", df: "Difuminar" }[c] || nombres[c]; e.title = nombres[c];
+    e.style.top = y + "px"; e.style.height = h + "px";
+    col.appendChild(e);
+  }
+}
 function dibujarLinea(te) {
   pintarDeslizador();
   const W = linea.width, H = linea.height, d = devicePixelRatio;
@@ -1404,6 +1484,7 @@ function dibujarLinea(te) {
   lctx.fillStyle = "#2a2a32"; lctx.fillRect(0, REGLA * d, W, d);
   for (const [c, [y, h]] of Object.entries(CARRILES)) {
     lctx.fillStyle = "rgba(255,255,255,.025)"; lctx.fillRect(0, y * d, W, h * d);
+    lctx.fillStyle = "#1C1C21"; lctx.fillRect(0, (y + h + 1) * d, W, d);
   }
   for (const it of itemsLinea()) {
     let { a, b } = it;
@@ -1460,8 +1541,7 @@ function dibujarLinea(te) {
     lctx.strokeStyle = "#fbbf24"; lctx.lineWidth = 1.5 * d; lctx.strokeRect(xDe(a), y * d, xDe(b) - xDe(a), h * d);
   }
   dibujarMarcasCortes();
-  lctx.fillStyle = "rgba(255,255,255,.55)"; lctx.font = `${10 * d}px Geist, system-ui`; lctx.textAlign = "left";
-  for (const [c, [y, h]] of Object.entries(CARRILES)) lctx.fillText(nombres[c], 4 * d, (y + h - 3) * d);
+  pintarEtiquetasLinea(nombres);
   if (tramoE) {
     lctx.strokeStyle = "#f97316"; lctx.lineWidth = 2 * d;
     lctx.strokeRect(xDe(aEditado(tramoE[0])), (REGLA + 2) * d, xDe(aEditado(tramoE[1])) - xDe(aEditado(tramoE[0])), H - (REGLA + 4) * d);
@@ -1784,7 +1864,7 @@ function pintarAudbar() {
   const a = audSel();
   for (const id of ["aud_mute", "aud_vol", "aud_quitar"]) $(id).disabled = !a;
   if (!a) {
-    $("aud_info").textContent = "Shift + arrastrar en «Audio» separa una sección para silenciarla o cambiarle el volumen.";
+    $("aud_info").textContent = "Shift + arrastrar en «Audio»"; $("aud_info").title = "Shift + arrastrar en «Audio» separa una sección para silenciarla o cambiarle el volumen.";
     $("aud_mute").textContent = "🔇 Silenciar"; return;
   }
   $("aud_info").textContent = `Sección ${mmss(aEditado(a.inicio))} – ${mmss(aEditado(a.fin))}`;
@@ -2451,14 +2531,68 @@ function imgPleca(tipo) {
   const im = plImgs[id];
   return im.complete && im.naturalWidth ? im : null;
 }
+// imágenes «Libre» (Imagen › Libre): son plecas con su imagen original guardada (se pueden recortar)
+const esLibre = (tipo) => { const p = (E.plecas || []).find(x => "pleca:" + x.id === tipo); return !!(p && p.libre); };
+let rc = null;   // recorte en curso: {id, img, caja:[x,y,w,h] en 0–1, p0}
+function abrirRecorte(id) {
+  const p = (E.plecas || []).find(x => x.id === id);
+  if (!p) return;
+  const img = new Image();
+  img.onload = () => {
+    const cv = $("rc_lienzo");
+    cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+    rc = { id, img, caja: (p.recorte || [0, 0, 1, 1]).slice(), p0: null };
+    pintarRecorte();
+    $("m_recorte").classList.add("abierto");
+  };
+  img.src = `/edi/pleca_img?t=${encodeURIComponent(T)}&id=${id}&orig=1&v=${Date.now()}`;
+}
+function pintarRecorte() {
+  if (!rc) return;
+  const cv = $("rc_lienzo"), c = cv.getContext("2d"), W = cv.width, H = cv.height;
+  c.drawImage(rc.img, 0, 0);
+  const [x, y, w, h] = rc.caja.map((v, k) => v * (k % 2 ? H : W));
+  c.fillStyle = "rgba(0,0,0,.6)";
+  c.fillRect(0, 0, W, y); c.fillRect(0, y + h, W, H - y - h); c.fillRect(0, y, x, h); c.fillRect(x + w, y, W - x - w, h);
+  c.strokeStyle = "#38bdf8"; c.lineWidth = Math.max(2, W / 400); c.setLineDash([10, 6]); c.strokeRect(x, y, w, h); c.setLineDash([]);
+}
+function puntoRecorte(ev) {
+  const r = $("rc_lienzo").getBoundingClientRect();
+  return [Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))];
+}
+function iniciarRecorte() {
+  const cv = $("rc_lienzo"), cerrar = () => { rc = null; $("m_recorte").classList.remove("abierto"); };
+  cv.onpointerdown = (ev) => { if (!rc) return; rc.p0 = puntoRecorte(ev); cv.setPointerCapture(ev.pointerId); };
+  cv.onpointermove = (ev) => {
+    if (!rc || !rc.p0) return;
+    const p1 = puntoRecorte(ev), [a, b] = rc.p0;
+    rc.caja = [Math.min(a, p1[0]), Math.min(b, p1[1]), Math.abs(p1[0] - a), Math.abs(p1[1] - b)];
+    pintarRecorte();
+  };
+  cv.onpointerup = () => { if (rc) rc.p0 = null; };
+  $("rc_todo").onclick = () => { if (rc) { rc.caja = [0, 0, 1, 1]; pintarRecorte(); } };
+  $("rc_cancelar").onclick = cerrar;
+  $("rc_aplicar").onclick = async () => {
+    if (!rc) return;
+    const { id, caja } = rc;
+    if (caja[2] * rc.img.naturalWidth < 8 || caja[3] * rc.img.naturalHeight < 8) return avisar("El recorte quedó muy chico: vuelve a dibujarlo.");
+    cerrar();
+    delete plImgs[id];
+    await enviar("/edi/libre_recorte", { t: T, id, caja }, "Imagen recortada.");
+    const s = (E.stickers || []).find(x => x.tipo === "pleca:" + id);   // sigue seleccionada
+    if (s) { stSel = s; sel = null; pintarStickerSel(true); }
+  };
+}
 let capPleca = null;   // dibujando el recuadro de una pleca nueva sobre el video original: {p0, p1}
 function propPleca(tipo) { const p = (E.plecas || []).find(x => "pleca:" + x.id === tipo); return p ? p.alto / p.ancho : 0.15; }
 function agregarPleca(p) {
   const te = ahoraE(), a = aOriginal(te), b = aOriginal(Math.min(durE(), te + 5));
   if (b - a < 0.1) return avisar("No cabe aquí: estás al final del video.");
   // como en las muestras: a todo lo ancho y pegada abajo (luego se mueve o se estira a gusto)
-  const prop = p.alto / p.ancho, tam = 1, altoFr = tam * prop * E.salida[0] / E.salida[1];
-  const nuevo = { tipo: "pleca:" + p.id, inicio: a, fin: b, x: 0.5, y: Math.max(0.1, 1 - altoFr / 2 - 0.012), tam, prop, rot: 0, color: "#ffffff", espejo: false, relleno: false };
+  const prop = p.alto / p.ancho;
+  // la imagen «Libre» va centrada y holgada; la pleca, a todo lo ancho y pegada abajo
+  const tam = p.libre ? Math.min(0.8, 0.55 * E.salida[1] / (prop * E.salida[0])) : 1, altoFr = tam * prop * E.salida[0] / E.salida[1];
+  const nuevo = { tipo: "pleca:" + p.id, inicio: a, fin: b, x: 0.5, y: p.libre ? 0.5 : Math.max(0.1, 1 - altoFr / 2 - 0.012), tam, prop, rot: 0, color: "#ffffff", espejo: false, relleno: false };
   stSel = nuevo; sel = null;
   guardarStickers([...(E.stickers || []), nuevo], `Pleca «${p.nombre}» puesta (5 s): muévela y estírala en la vista previa.`);
 }
@@ -2658,8 +2792,12 @@ function pintarLibStickers() {
   $("stk_alto").oninput = (ev) => cambiarSticker(ponerAlto(Number(ev.target.value) / 100));
   $("stk_prop1").onclick = () => cambiarSticker({ prop: esPleca(stSel.tipo) ? propPleca(stSel.tipo) : 1 });
   $("pl_nueva").onclick = empezarPleca;
+  iniciarRecorte();
   $("pl_tam").oninput = (ev) => cambiarSticker({ tam: Number(ev.target.value) / 100 });
   $("pl_pos").oninput = (ev) => cambiarSticker({ y: Number(ev.target.value) / 100 });
+  $("pl_posx").oninput = (ev) => cambiarSticker({ x: Number(ev.target.value) / 100 });
+  $("pl_completa").onclick = () => cambiarSticker({ tam: 1, x: 0.5 });
+  $("pl_recortar").onclick = () => { if (stSel && esLibre(stSel.tipo)) abrirRecorte(stSel.tipo.slice(6)); };
   $("pl_relleno").onchange = (ev) => cambiarSticker(ev.target.checked ? { relleno: true, x: 0.5 } : { relleno: false });
   $("stk_rot").oninput = (ev) => cambiarSticker({ rot: Number(ev.target.value) });
   $("stk_rot0").onclick = () => cambiarSticker({ rot: 0 });
@@ -2686,8 +2824,15 @@ function pintarStickerSel(forzar) {
   for (const id of ["stk_colores", "stk_fila_ancho", "stk_fila_alto", "stk_fila_giro", "stk_espejo"]) $(id).style.display = pl ? "none" : "";
   $("pl_ctrl").style.display = pl ? "flex" : "none";
   if (pl) {
+    const lib = esLibre(stSel.tipo);
+    $("pl_tam").max = lib ? 150 : 120; $("pl_tam").min = lib ? 5 : 20;
     $("pl_tam").value = Math.round(stSel.tam * 100); $("pl_tam_txt").textContent = Math.round(stSel.tam * 100) + "%";
     $("pl_pos").value = (stSel.y * 100).toFixed(1); $("pl_pos_txt").textContent = Math.round(stSel.y * 100) + "%";
+    $("pl_posx").value = (stSel.x * 100).toFixed(1); $("pl_posx_txt").textContent = Math.round(stSel.x * 100) + "%";
+    $("pl_pos_lbl").textContent = lib ? "Vertical" : "Posición";
+    $("pl_posx_fila").style.display = lib ? "flex" : "none";
+    $("pl_libre_fila").style.display = lib ? "flex" : "none";
+    $("pl_relleno_fila").style.display = lib ? "none" : "flex";
     $("pl_relleno").checked = !!stSel.relleno;
   }
   $("stk_rot").value = Math.round(stSel.rot || 0); $("stk_rot_txt").textContent = Math.round(stSel.rot || 0) + "°";
@@ -3444,7 +3589,19 @@ async function iniciar() {
   };
   $("n_ops").querySelectorAll(".op").forEach(b => b.onclick = () => {
     nuevoEstilo = b.dataset.v; $("n_ops").querySelectorAll(".op").forEach(x => x.classList.toggle("activo", x === b));
+    $("n_libre_ayuda").style.display = nuevoEstilo === "libre" ? "" : "none";
+    $("n_agregar").disabled = nuevoEstilo === "libre";   // la imagen libre se sube de la PC o se captura
   });
+  // al crear una imagen «Libre»: se selecciona y se abren sus controles (en Stickers)
+  const elegirLibres = (d, recortar) => {
+    const ids = (d && d.ids) || [];
+    const s = (E.stickers || []).find(x => x.tipo === "pleca:" + ids[0]);
+    if (s) {
+      stSel = s; sel = null; if (window.irPestana) window.irPestana("Stickers"); pintarStickerSel(true);
+      setTimeout(() => $("stk_sel").scrollIntoView({ block: "nearest", behavior: "smooth" }), 50);
+    }
+    if (recortar && ids[0]) abrirRecorte(ids[0]);
+  };
   const tramoNuevo = () => {
     const dur = Math.max(1, Number(String($("n_dur").value).replace(",", ".")) || 5);
     const te = ahoraE();
@@ -3469,13 +3626,34 @@ async function iniciar() {
     estado("Tomando la captura…", "pend");
     return enviar("/edi/captura", { t: T, tiempo: t, caja, i, inicio: a, fin: b, estilo: nuevoEstilo });
   };
-  $("n_captura").onclick = () => capturar(-1);
+  $("n_captura").onclick = async () => {
+    if (nuevoEstilo !== "libre") return capturar(-1);
+    const [a, b] = tramoNuevo();
+    if (!video.paused) video.pause();
+    estado("Tomando la captura…", "pend");
+    elegirLibres(await enviar("/edi/libre_captura", { t: T, tiempo: ahoraO(), inicio: a, fin: b }), true);
+  };
   $("i_captura").onclick = () => capturar(momSel);
   $("n_archivos").onchange = async () => {
     const fs = $("n_archivos").files;
     if (!fs.length) return;
     const [a, b] = tramoNuevo();
     estado("Subiendo…", "pend");
+    if (nuevoEstilo === "libre") {   // imagen «Libre»: encima del video, sin efecto ni movimiento
+      try {
+        const f = new FormData();
+        f.append("t", T); f.append("inicio", a); f.append("fin", b);
+        for (const x of fs) f.append("archivos", x);
+        const r = await fetch("/edi/libre", { method: "POST", body: f });
+        if (!r.ok) throw new Error((await r.text()).replace(/^\{"detail":"|"\}$/g, ""));
+        const d = await r.json();
+        await recargar();
+        elegirLibres(d, false);
+        estado(d.mensaje, "ok");
+      } catch (err) { estado("No se pudo subir: " + err.message, "err"); }
+      finally { $("n_archivos").value = ""; }
+      return;
+    }
     let i = null;
     try {
       // 1) el momento, sin búsqueda
