@@ -1883,7 +1883,7 @@ def _nuevo_id_pleca(plan):
 def _recortar_libre(t, pid, caja):
     """Saca de la imagen original de una imagen «Libre» el recorte (x, y, w, h en 0–1) → plecas/<id>.png.
     Devuelve (ancho, alto) del recorte."""
-    orig = cv2.imread(str(Path(t) / "plecas" / f"{pid}_orig.png"), cv2.IMREAD_UNCHANGED)
+    orig = ed.leer_img_alfa(Path(t) / "plecas" / f"{pid}_orig.png")
     if orig is None:
         raise ValueError("No encontré la imagen original")
     H0, W0 = orig.shape[:2]
@@ -1892,7 +1892,8 @@ def _recortar_libre(t, pid, caja):
     x1, y1 = min(W0, int(round((x + w) * W0))), min(H0, int(round((y + h) * H0)))
     if x1 - x0 < 8 or y1 - y0 < 8:
         raise ValueError("El recorte quedó muy chico")
-    cv2.imwrite(str(Path(t) / "plecas" / f"{pid}.png"), orig[y0:y1, x0:x1])
+    if not ed.escribir_img(Path(t) / "plecas" / f"{pid}.png", orig[y0:y1, x0:x1]):
+        raise ValueError("No pude guardar el recorte")
     return x1 - x0, y1 - y0
 
 
@@ -1912,7 +1913,8 @@ def crear_libres(t, imagenes, inicio, fin, nombre="Imagen"):
     for k, (nom, im) in enumerate(imagenes):
         n = _nuevo_id_pleca({"plecas": (plan.get("plecas") or []) + nuevas})
         pid = f"p{n}"
-        cv2.imwrite(str(destino / f"{pid}_orig.png"), im)
+        if not ed.escribir_img(destino / f"{pid}_orig.png", im):
+            raise ValueError("No pude guardar la imagen")
         w, h = _recortar_libre(t, pid, [0, 0, 1, 1])
         nuevas.append({"id": pid, "nombre": (str(nom or "").strip() or f"{nombre} {n}")[:40], "ancho": w, "alto": h,
                        "libre": True, "recorte": [0, 0, 1, 1]})

@@ -216,6 +216,26 @@ def guardar_json(p, data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
+def leer_img_alfa(p):
+    """Como leer_img pero conserva la transparencia (PNG con canal alfa)."""
+    try:
+        datos = np.fromfile(str(p), dtype=np.uint8)
+    except (OSError, ValueError):
+        return None
+    if datos.size == 0:
+        return None
+    return cv2.imdecode(datos, cv2.IMREAD_UNCHANGED)
+
+
+def escribir_img(p, img):
+    """Guarda una imagen aunque la ruta tenga acentos o Ñ (en Windows cv2.imwrite no puede)."""
+    ok, buf = cv2.imencode(Path(str(p)).suffix or ".png", img)
+    if not ok:
+        return False
+    buf.tofile(str(p))
+    return True
+
+
 def leer_img(p):
     """Lee una imagen aunque la ruta tenga acentos o Ñ (en Windows OpenCV no puede abrirlas directo)."""
     try:
@@ -2417,7 +2437,7 @@ def cmd_convertir(args):
 try:
     VERSION = "2026-12-09 v" + (BASE / "version.txt").read_text(encoding="utf-8-sig").strip()
 except OSError:
-    VERSION = "2026-12-09 v1.17.0"
+    VERSION = "2026-12-09 v1.17.1"
 
 # Imágenes automáticas: al analizar ya NO se buscan imágenes en internet (el video se arma igual, sin fotos).
 # Las imágenes se agregan después a mano en la pestaña Edición («Agregar imagen aquí», buscar o subir).
@@ -3682,7 +3702,7 @@ class Stickers:
     def _hoja(self, tipo, prop):
         ruta_h = hoja_sticker(tipo, prop, self.trabajo)
         if ruta_h not in self.hojas:
-            h = cv2.imread(str(ruta_h), cv2.IMREAD_UNCHANGED)
+            h = leer_img_alfa(ruta_h)
             self.hojas[ruta_h] = h.astype(np.float32) / 255.0 if h is not None else None
         return self.hojas[ruta_h]
 
@@ -3692,7 +3712,7 @@ class Stickers:
         if clave in self.cache:
             return self.cache[clave]
         rp = ruta_pleca(self.trabajo, s["tipo"])
-        im = cv2.imread(str(rp), cv2.IMREAD_UNCHANGED) if rp else None
+        im = leer_img_alfa(rp) if rp else None
         if im is None:
             return None
         if im.ndim == 2:
