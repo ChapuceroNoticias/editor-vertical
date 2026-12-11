@@ -1758,7 +1758,7 @@ function partirAudioLibre(te) {   // Ctrl+B en el audio donde no hay sección: s
 async function ajustarSel(it, a, b, msg) {
   if (!it) return avisar("Primero haz clic en un bloque de la línea de tiempo.");
   if (!it.mov) return avisar("Ese bloque no se puede mover.");
-  a = Math.max(0, aCuadro(a)); b = Math.min(durE(), aCuadro(b));
+  a = Math.max(0, aCent(a)); b = Math.min(durE(), aCent(b));
   if (b - a < 0.1 - 1e-6) return avisar("El bloque quedaría muy corto.");
   sel = { ...sel, a, b };
   await guardarBloque({ it, a, b });
@@ -1825,7 +1825,7 @@ function atajos(ev) {
   if (ev.altKey && (ev.code === "ArrowLeft" || ev.code === "ArrowRight")) {
     hecho();
     if (!it) return avisar("Primero haz clic en un bloque.");
-    const d = (ev.code === "ArrowLeft" ? -1 : 1) * (ev.shiftKey ? 1 : 1 / fps);
+    const d = (ev.code === "ArrowLeft" ? -1 : 1) * (ev.shiftKey ? 1 : 0.01);
     return ajustarSel(it, it.a + d, it.b + d);
   }
   if (k === "escape" && capPleca) { hecho(); terminarPleca(false); return estado("Pleca cancelada."); }
@@ -3370,7 +3370,7 @@ async function iniciar() {
     if (X.estilo !== "solo_subtitulos" && enCarrilP(ev)) {
       const t = tLinea(ev);
       if (ev.shiftKey) {   // Shift + arrastrar: seleccionar un pedazo del video
-        creaSeg = { t0: aCuadro(t) }; segSel = [creaSeg.t0, creaSeg.t0]; seleccionar(null, false); pintarSegbar(); return;
+        creaSeg = { t0: aCent(t) }; segSel = [creaSeg.t0, creaSeg.t0]; seleccionar(null, false); pintarSegbar(); return;
       }
       if (segSel && t >= segSel[0] && t <= segSel[1]) {   // arrastrar la selección: moverla
         mueveSeg = { t0: t, x0: ev.clientX, movido: false, nuevo: segSel[0], p: null }; return;
@@ -3400,7 +3400,7 @@ async function iniciar() {
       return;
     }
     if (creaSeg) {
-      const t = aCuadro(Math.min(durE(), Math.max(0, tLinea(ev))));
+      const t = aCent(Math.min(durE(), Math.max(0, tLinea(ev))));
       segSel = [Math.min(creaSeg.t0, t), Math.max(creaSeg.t0, t)]; pintarSegbar(); return;
     }
     if (mueveSeg) {
@@ -3413,7 +3413,7 @@ async function iniciar() {
       let p = nuevo < segSel[0] ? nuevo : nuevo + largo;
       const im = !ev.altKey ? iman(p) : null;
       if (im) { p = im.t; nuevo = p < segSel[0] ? p : p - largo; }
-      mueveSeg.nuevo = nuevo; mueveSeg.p = p; return;
+      mueveSeg.nuevo = aCent(nuevo); mueveSeg.p = aCent(p); return;
     }
     if (arrLinea) {
       const dt = tLinea(ev) - arrLinea.t0, D = durE(), MIN = 0.1;
@@ -3429,18 +3429,18 @@ async function iniciar() {
           if (ia && (!ib || ia.d <= ib.d)) { a = ia.t; arrLinea.guia = ia; }
           else if (ib) { a = ib.t - largo; arrLinea.guia = ib; }
         }
-        a = Math.min(Math.max(0, arrLinea.guia ? aCuadro(a) : decimaT(a, ev)), D - largo);
+        a = Math.min(Math.max(0, arrLinea.guia ? aCent(a) : decimaT(a, ev)), D - largo);
         arrLinea.a = a; arrLinea.b = a + largo;
       } else if (arrLinea.modo === "ini") {
         let a = Math.min(Math.max(0, arrLinea.a0 + dt), arrLinea.b0 - MIN);
         const im = usarIman ? iman(a, ref) : null;
         if (im && im.t <= arrLinea.b0 - MIN) { a = im.t; arrLinea.guia = im; }
-        arrLinea.a = arrLinea.guia ? aCuadro(a) : Math.min(decimaT(a, ev), arrLinea.b0 - MIN);
+        arrLinea.a = arrLinea.guia ? aCent(a) : Math.min(decimaT(a, ev), arrLinea.b0 - MIN);
       } else {
         let b = Math.max(Math.min(D, arrLinea.b0 + dt), arrLinea.a0 + MIN);
         const im = usarIman ? iman(b, ref) : null;
         if (im && im.t >= arrLinea.a0 + MIN) { b = im.t; arrLinea.guia = im; }
-        arrLinea.b = arrLinea.guia ? aCuadro(b) : Math.max(decimaT(b, ev), arrLinea.a0 + MIN);
+        arrLinea.b = arrLinea.guia ? aCent(b) : Math.max(decimaT(b, ev), arrLinea.a0 + MIN);
       }
       return;
     }
