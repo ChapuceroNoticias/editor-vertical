@@ -901,7 +901,7 @@ function componer() {
 let cortImg = null;
 function cargarCortinilla() {
   const c = E && E.armado && E.armado.cortinilla;
-  if (c && (E.armado.transiciones || []).length && !cortImg) { cortImg = new Image(); cortImg.src = `/enc/cortinilla?t=${encodeURIComponent(T)}`; }
+  if (c && (E.armado.transiciones || []).length && !cortImg) { cortImg = new Image(); cortImg.src = `/enc/cortinilla?t=${encodeURIComponent(T)}&v=${c.v || ""}`; }
 }
 function dibujarCortinilla(cx, t, W, H) {
   const c = E && E.armado && E.armado.cortinilla, tr = (E && E.armado && E.armado.transiciones || []).find(x => x[0] <= t && t < x[1]);

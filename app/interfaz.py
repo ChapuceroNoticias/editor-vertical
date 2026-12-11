@@ -13,6 +13,7 @@ Se abre en el navegador (http://127.0.0.1:7860). Desde ahí:
   - Renderizas de nuevo con un botón.
 """
 import inspect
+import hashlib
 import json
 import os
 import shutil
@@ -1464,7 +1465,9 @@ def info_cortinilla(pl):
     if clave not in _CORTINILLA:
         it = ed.info_transicion(cfg)
         _CORTINILLA[clave] = {"n": it["cuadros"], "fps": it["fps"], "duracion": it["duracion"], "w": 270, "h": 480,
-                              "alfa": bool(it.get("alfa")), "manual": cfg.get("detectar") is False} if it else None
+                              "alfa": bool(it.get("alfa")), "manual": cfg.get("detectar") is False,
+                              # cambia con la cortinilla: así el navegador no usa una vieja guardada
+                              "v": hashlib.md5(f"{clave}|{ed.VERSION}".encode()).hexdigest()[:10]} if it else None
     return _CORTINILLA[clave]
 
 
