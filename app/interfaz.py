@@ -1460,10 +1460,11 @@ def info_cortinilla(pl):
     cfg = pl.get("transicion_camara") or {}
     if not cfg.get("activar"):
         return None
-    clave = str(cfg.get("video"))
+    clave = str(cfg.get("carpeta") or cfg.get("video"))
     if clave not in _CORTINILLA:
         it = ed.info_transicion(cfg)
-        _CORTINILLA[clave] = {"n": it["cuadros"], "fps": it["fps"], "duracion": it["duracion"], "w": 270, "h": 480} if it else None
+        _CORTINILLA[clave] = {"n": it["cuadros"], "fps": it["fps"], "duracion": it["duracion"], "w": 270, "h": 480,
+                              "alfa": bool(it.get("alfa")), "manual": cfg.get("detectar") is False} if it else None
     return _CORTINILLA[clave]
 
 
@@ -1473,6 +1474,17 @@ def sprite_cortinilla(pl):
     it = ed.info_transicion(cfg)
     if not it:
         return None
+    if it.get("alfa"):   # con transparencia: PNG (la vista previa la encima sobre el video)
+        cuadros = []
+        for f in ed.cuadros_carpeta_transicion(cfg):
+            fr = ed.leer_img_alfa(f)
+            if fr is None:
+                continue
+            if fr.ndim == 3 and fr.shape[2] == 3:
+                fr = cv2.cvtColor(fr, cv2.COLOR_BGR2BGRA)
+            cuadros.append(cv2.resize(fr, (270, 480), interpolation=cv2.INTER_AREA))
+        ok, buf = cv2.imencode(".png", np.vstack(cuadros))
+        return buf.tobytes() if ok else None
     cap = cv2.VideoCapture(it["ruta"])
     cuadros = []
     while True:
@@ -1500,7 +1512,11 @@ def accion_transiciones(t, d):
         msg = f"{len(trans)} transición(es) encontradas."
     elif acc == "agregar":
         it = ed.info_transicion(cfg)
+        if not it:
+            raise ValueError("No encontré la cortinilla de este estilo")
         a = max(0.0, float(d["t_orig"]))
+        if it.get("alfa"):   # el cambio de cámara queda en medio, cuando la cortinilla tapa toda la pantalla
+            a = max(0.0, a - it.get("centro", it["duracion"] / 2))
         trans = [x for x in trans if not (x["inicio"] - 0.01 <= a < x["fin"])]
         trans.append({"inicio": round(a, 4), "fin": round(min(plan["info"]["duracion"], a + it["duracion"]), 4), "manual": True})
         msg = "Transición agregada aquí."
@@ -3330,7 +3346,8 @@ def crear_app():
         img = sprite_cortinilla(plantilla(plan))
         if not img:
             raise HTTPException(404, "Sin cortinilla")
-        return Response(img, media_type="image/jpeg", headers={"Cache-Control": "max-age=3600"})
+        return Response(img, media_type="image/png" if img[:4] == b"\x89PNG" else "image/jpeg",
+                        headers={"Cache-Control": "max-age=3600"})
 
     @app.post("/edi/transiciones")
     def edi_transiciones(d: dict = Body(...)):

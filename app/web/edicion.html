@@ -3021,9 +3021,17 @@ async function buscarDifuminar() {
 function pintarTransInfo() {
   const bar = $("transbar"); if (!bar || !E || !E.armado) return;
   bar.style.display = E.armado.cortinilla ? "" : "none";
-  const n = (E.armado.transiciones || []).length;
-  $("trans_info").textContent = n ? `${n} — se tapan con la cortinilla limpia (vista previa, Subtítulos y video final).`
-                                  : "ninguna detectada (si ves una, ponla con «＋ Transición aquí»).";
+  const n = (E.armado.transiciones || []).length, man = !!(E.armado.cortinilla && E.armado.cortinilla.manual);
+  // Clips Lengua: la cortinilla se pone a mano, centrada en el cambio de cámara (no se busca sola)
+  $("trans_buscar").style.display = man ? "none" : "";
+  bar.querySelector("b").textContent = man ? "Transiciones (cortinilla Lengua Suelta):" : "Transiciones de cambio de cámara:";
+  $("trans_aqui").title = man ? "Pon el cursor justo en el cambio de cámara: la cortinilla queda centrada ahí y lo tapa"
+                              : "Pone la cortinilla limpia empezando en este momento (si la plataforma no encontró la de Nacho)";
+  $("trans_info").textContent = man
+    ? (n ? `${n} puesta(s). Para otra: el cursor en el cambio de cámara y «＋ Transición aquí».`
+         : "ninguna: pon el cursor en el cambio de cámara y «＋ Transición aquí».")
+    : (n ? `${n} — se tapan con la cortinilla limpia (vista previa, Subtítulos y video final).`
+         : "ninguna detectada (si ves una, ponla con «＋ Transición aquí»).");
 }
 function iniciarTrans() {
   const q = (accion, extra) => enviar("/edi/transiciones", { t: T, accion, ...extra }, "").then(() => pintarTransInfo());

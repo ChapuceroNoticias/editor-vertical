@@ -252,8 +252,11 @@
     "adelantar_corte": 1.5
   },
   "transicion_camara": {
-    "_nota": "Cuando Nacho cambia de cámara pone la cortinilla «El Chapucero» en su video (16:9); al pasarla a vertical se ve cortada. Al analizar se busca (amarillo pálido + negro + blanco) y en el video se tapa con la cortinilla limpia vertical de 'video' (sin su audio: se oye el audio original). Las pausas recortadas no se comen la cortinilla. activar=false la apaga.",
+    "_nota": "Cortinilla «Lengua Suelta» (con transparencia) que se pone a mano en Edición › Más › Transiciones: el cursor en el cambio de cámara y «＋ Transición aquí» (queda centrada ahí, tapando el cambio). detectar=false: no se busca sola porque el video original no trae cortinilla. activar=false la apaga.",
     "activar": true,
+    "carpeta": "assets/transicion_lengua",
+    "fps": 60,
+    "detectar": false,
     "video": "assets/transicion_camara.mp4",
     "min_amarillo": 0.08,
     "min_paleta": 0.88,

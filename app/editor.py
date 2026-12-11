@@ -2437,7 +2437,7 @@ def cmd_convertir(args):
 try:
     VERSION = "2026-12-11 v" + (BASE / "version.txt").read_text(encoding="utf-8-sig").strip()
 except OSError:
-    VERSION = "2026-12-11 v1.17.4"
+    VERSION = "2026-12-11 v1.18.0"
 
 # Imágenes automáticas: al analizar ya NO se buscan imágenes en internet (el video se arma igual, sin fotos).
 # Las imágenes se agregan después a mano en la pestaña Edición («Agregar imagen aquí», buscar o subir).
@@ -2530,8 +2530,29 @@ def _es_cortinilla(med, cfg):
     return med[1] >= cfg.get("min_paleta", 0.55)
 
 
+def cuadros_carpeta_transicion(cfg):
+    """Cortinilla en carpeta de imágenes (con transparencia, p. ej. la de Lengua Suelta): rutas ordenadas."""
+    c = ruta(cfg["carpeta"])
+    return sorted([x for x in c.glob("*") if x.suffix.lower() in (".png", ".webp")]) if c.is_dir() else []
+
+
 def info_transicion(cfg):
-    """De la cortinilla limpia (assets): duración y en qué segundo aparece el amarillo (para alinearla)."""
+    """De la cortinilla limpia (assets): duración y en qué segundo aparece el amarillo (para alinearla).
+    Si es una carpeta de imágenes con transparencia: 'centro' = mitad del rato en que tapa toda la pantalla
+    (ahí se esconde el cambio de cámara)."""
+    if cfg.get("carpeta"):
+        fs = cuadros_carpeta_transicion(cfg)
+        if not fs:
+            return None
+        fps = float(cfg.get("fps", 60))
+        llenos = []
+        for k, f in enumerate(fs):
+            im = leer_img_alfa(f)
+            if im is not None and (im.ndim < 3 or im.shape[2] < 4 or float((im[:, :, 3] > 250).mean()) > 0.98):
+                llenos.append(k)
+        centro = ((llenos[0] + llenos[-1] + 1) / 2 / fps) if llenos else len(fs) / fps / 2
+        return {"ruta": str(ruta(cfg["carpeta"])), "fps": fps, "cuadros": len(fs), "duracion": len(fs) / fps,
+                "onset": 0.0, "centro": centro, "alfa": True}
     p = ruta(cfg.get("video", "assets/transicion_camara.mp4"))
     if not p.exists():
         return None
@@ -2557,6 +2578,8 @@ def detectar_transiciones(video, info, cfg):
     alineado para tapar esa parte con la cortinilla limpia (vertical) de assets.
     1) núcleo: cuadros con el amarillo de la cortinilla; 2) se extiende a los lados mientras el cuadro siga siendo
     casi todo amarillo / negro / blanco (la entrada en negro y la salida), sin pasar de ~1 s por lado."""
+    if cfg.get("detectar") is False:   # se ponen a mano (el video original no trae cortinilla)
+        return []
     it = info_transicion(cfg)
     if not it:
         log("No encontré la cortinilla limpia (assets/transicion_camara.mp4): no se reemplazan las transiciones")
@@ -2630,6 +2653,18 @@ class Cortinilla:
         self.cuadros = []
         if not self.it:
             return
+        self._cache = (None, None)
+        if self.it.get("alfa"):   # carpeta de imágenes con transparencia: se encima sobre el video
+            for f in cuadros_carpeta_transicion(cfg):
+                fr = leer_img_alfa(f)
+                if fr is None:
+                    continue
+                if fr.ndim == 3 and fr.shape[2] == 3:
+                    fr = cv2.cvtColor(fr, cv2.COLOR_BGR2BGRA)
+                if fr.shape[1] != W or fr.shape[0] != H:
+                    fr = cv2.resize(fr, (W, H), interpolation=cv2.INTER_AREA)
+                self.cuadros.append(cv2.imencode(".png", fr, [cv2.IMWRITE_PNG_COMPRESSION, 1])[1])
+            return
         cap = cv2.VideoCapture(self.it["ruta"])
         while True:
             ok, fr = cap.read()
@@ -2652,8 +2687,21 @@ class Cortinilla:
         if k >= len(self.cuadros):
             return None
         if self._cache[0] != k:
-            self._cache = (k, cv2.imdecode(self.cuadros[k], cv2.IMREAD_COLOR))
+            self._cache = (k, cv2.imdecode(self.cuadros[k], cv2.IMREAD_UNCHANGED if self.it.get("alfa") else cv2.IMREAD_COLOR))
         return self._cache[1]
+
+    @staticmethod
+    def poner(lienzo, c_):
+        """Pone el cuadro de la cortinilla: tapa todo, o se encima con su transparencia."""
+        if c_.ndim == 3 and c_.shape[2] == 4:
+            a = c_[:, :, 3:4]
+            if a.min() >= 250:
+                lienzo[:] = c_[:, :, :3]
+            elif a.max() > 0:
+                af = a.astype(np.float32) / 255.0
+                lienzo[:] = (c_[:, :, :3].astype(np.float32) * af + lienzo.astype(np.float32) * (1.0 - af)).astype(np.uint8)
+        else:
+            lienzo[:] = c_
 
 
 def _cmd_analizar(args):
@@ -4396,7 +4444,7 @@ def vista_previa_rapida(trabajo, plan=None):
             if tr["inicio"] <= t < tr["fin"] and cort_cam is not None:
                 c_ = cort_cam.cuadro(t - tr["inicio"], tr["fin"] - tr["inicio"])
                 if c_ is not None:
-                    lienzo[:] = c_
+                    Cortinilla.poner(lienzo, c_)
                 break
         try:
             ff.stdin.write(lienzo.tobytes())
@@ -5486,9 +5534,9 @@ def _cmd_render_base(args):
                 if tr["inicio"] <= t < tr["fin"]:
                     c_ = cort_cam.cuadro(t - tr["inicio"], tr["fin"] - tr["inicio"])
                     if c_ is not None:
-                        lienzo[:] = c_
+                        Cortinilla.poner(lienzo, c_)
                         if limpio is not None:
-                            limpio[:] = c_
+                            Cortinilla.poner(limpio, c_)
                     break
         pegar(lienzo, titulo)
         if limpio is not None:
