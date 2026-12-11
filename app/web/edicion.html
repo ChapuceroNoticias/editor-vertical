@@ -587,7 +587,7 @@
     <span><i style="background:var(--c-titulo)"></i>Título (motivacional: estira su orilla)</span>
     <span><i style="background:var(--c-difuminar)"></i>Difuminar subtítulos del video</span>
     <span><i style="background:var(--c-sticker)"></i>Sticker</span>
-    <span class="ayuda">Clic: seleccionar · arrastra o estira las orillas (con <b>Alt</b>, sin imán) · <b>Ctrl + rueda</b>: acercar · <b>Doble clic</b>: llevar el cursor (de fotograma en fotograma · con <b>Alt</b>: libre)</span>
+    <span class="ayuda">Clic: seleccionar · arrastra o estira las orillas (con <b>Alt</b>, sin imán) · <b>Ctrl + rueda</b>: acercar · <b>Doble clic</b>: llevar el cursor (de centésima en centésima · con <b>Alt</b>: libre)</span>
   </div>
 
  </div>
@@ -1629,8 +1629,9 @@ function iman(t, excluir) {   // el punto más cercano dentro de ~10 px (o null)
   return mejor;
 }
 const aCuadro = (t) => { const f = E.video.fps || 30; return Math.round(t * f) / f; };   // cuadro exacto
-// los bloques de todos los carriles se mueven y se estiran de fotograma en fotograma (con Alt: libre)
-const decimaT = (t, ev) => Math.max(0, Math.min(durE(), ev && ev.altKey ? t : aCuadro(t)));
+const aCent = (t) => Math.round(t * 100) / 100;   // a la centésima
+// los bloques de todos los carriles se mueven y se estiran de centésima en centésima (con Alt: libre)
+const decimaT = (t, ev) => Math.max(0, Math.min(durE(), ev && ev.altKey ? t : aCent(t)));
 // ---------- selección y atajos de teclado ----------
 const NOMBRE_TIPO = { au: "Sección de audio", m: "Imagen", p: "Pantalla", e: "Encuadre", g: "Pantalla", n: "Nacho", en: "Encuadre de Nacho", ep: "Encuadre de la pantalla", df: "Difuminado", st: "Sticker" };
 function claveDe(it) { return it.ref && it.ref.k ? it.ref.k : it.tipo + "@" + it.a.toFixed(2); }
@@ -1706,7 +1707,7 @@ async function borrar(it) {
 async function partir(it, te) {
   // Ctrl+B parte en el cursor rojo el bloque de la línea en la que se trabaja: el seleccionado si está bajo el
   // cursor; si no, el de la última línea en que se hizo clic; si no, imagen y luego pantalla
-  te = aCuadro(te);   // al fotograma (el marcador va de fotograma en fotograma)
+  te = aCent(te);   // a la centésima (el marcador va de centésima en centésima)
   const bajo = (x) => x.a + 1e-4 < te && te < x.b - 1e-4;
   if (it && !bajo(it)) it = null;
   if (!it && stSel) it = itemsLinea().find(x => x.ref === stSel && bajo(x)) || null;
@@ -1719,7 +1720,7 @@ async function partir(it, te) {
   if (!it) it = todos.find(x => x.tipo === "m") || todos.find(x => x.carril === "p") || todos[0] || null;
   if (!it) return avisar("Pon el cursor rojo sobre un bloque (o haz clic en su línea) para partirlo.");
   if (!(it.a + 0.1 - 1e-3 <= te && te <= it.b - 0.1 + 1e-3))
-    return avisar("Cada parte debe durar al menos 0.10 s (3 fotogramas): mueve el cursor un poco más adentro del bloque.");
+    return avisar("Cada parte debe durar al menos 0.10 s: mueve el cursor un poco más adentro del bloque.");
   if (it.tipo === "m") return enviar("/edi/momento", { t: T, accion: "dividir", i: parseInt(it.ref.k.slice(1)), t_corte: aOriginal(te) }, "Imagen partida en dos.");
   if (it.tipo === "p") return enviar("/edi/dividir_pantalla", { t: T, i: parseInt(it.ref.k.slice(1)), t_corte: aOriginal(te) }, "Tramo partido en dos.");
   if (it.tipo === "n" || it.tipo === "g") { segSel = null; return enviar("/edi/partir_toma", { t: T, t_corte: aOriginal(te) }, "Bloque partido en dos."); }
@@ -1830,7 +1831,7 @@ function atajos(ev) {
   if (k === "escape" && capPleca) { hecho(); terminarPleca(false); return estado("Pleca cancelada."); }
   if (k === "escape") { hecho(); stSel = null; segSel = null; pintarSegbar(); seleccionar(null, false); edit = null; tramoE = null; editP = null; tramoPE = null; return estado(""); }
   if (k === "tab") { hecho(); return siguienteBloque(ev.shiftKey); }
-  const mover = (d) => { video.pause(); irE(Math.min(durE(), Math.max(0, aCuadro(te + d)))); };
+  const mover = (d) => { video.pause(); irE(Math.min(durE(), Math.max(0, te + d))); };
   if (ev.code === "Space") { hecho(); return video.paused ? video.play() : video.pause(); }
   if (ev.code === "ArrowLeft") { hecho(); return mover(ev.shiftKey ? -1 : -1 / fps); }
   if (ev.code === "ArrowRight") { hecho(); return mover(ev.shiftKey ? 1 : 1 / fps); }
@@ -3335,7 +3336,7 @@ async function iniciar() {
 
   // reproducción
   const fps = E.video.fps || 30;
-  const mover = (d) => { video.pause(); irE(Math.min(durE(), Math.max(0, aCuadro(ahoraE() + d)))); };
+  const mover = (d) => { video.pause(); irE(Math.min(durE(), Math.max(0, ahoraE() + d))); };
   $("b_play").onclick = () => video.paused ? video.play() : video.pause();
   iniciarStickers();
   iniciarCortes();
@@ -3348,8 +3349,8 @@ async function iniciar() {
   // línea de tiempo
   let presionado = false, movFrontera = null;
   const tLinea = (ev) => { const r = linea.getBoundingClientRect(); return vista[0] + (ev.clientX - r.left) / r.width * (vista[1] - vista[0]); };
-  // el cursor y la línea guía van de fotograma en fotograma, como en Filmora (con Alt: libre)
-  const tCursor = (ev, t) => { t = Math.min(durE(), Math.max(0, t ?? tLinea(ev))); return ev && ev.altKey ? t : Math.min(durE(), aCuadro(t)); };
+  // el cursor y la línea guía van de centésima en centésima (con Alt: libre)
+  const tCursor = (ev, t) => { t = Math.min(durE(), Math.max(0, t ?? tLinea(ev))); return ev && ev.altKey ? t : Math.min(durE(), aCent(t)); };
   linea.addEventListener("pointerdown", (ev) => {
     carrilActivo = carrilEn(ev);
     linea.setPointerCapture(ev.pointerId); video.pause();
