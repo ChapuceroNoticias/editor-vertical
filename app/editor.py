@@ -1606,10 +1606,10 @@ def transcribir(video, modelo, dispositivo):
         palabras = repasar_huecos(audio, palabras, modelo_listo[0], prompt)
     except Exception as e:
         log(f"No pude repasar los huecos de la transcripción ({e})")
-    try:   # lo que se dice en inglés se pasa al español (whisper lo transcribe en inglés y la IA local lo traduce)
+    try:   # lo que se dice en otro idioma se pasa al español (whisper lo transcribe en su idioma y la IA lo traduce)
         palabras = traducir_ingles(audio, palabras, modelo_listo[0])
     except Exception as e:
-        log(f"No pude revisar si hay partes en inglés ({e})")
+        log(f"No pude revisar si hay partes en otro idioma ({e})")
     palabras = limpiar_transcripcion(palabras)
     aplicar_diccionario(palabras, _APRENDIDO.get("diccionario"))
     log(f"{len(palabras)} palabras transcritas")
@@ -1629,77 +1629,105 @@ def _tramos_frase(palabras, max_seg=12.0, pausa=0.7):
     return out
 
 
+IDIOMAS_NOMBRE = {"en": "inglés", "pt": "portugués", "fr": "francés", "it": "italiano", "de": "alemán", "ru": "ruso",
+                  "zh": "chino", "ja": "japonés", "ko": "coreano", "ar": "árabe", "he": "hebreo", "uk": "ucraniano",
+                  "ca": "catalán", "nl": "holandés", "tr": "turco", "pl": "polaco", "fa": "persa", "hi": "hindi"}
+
+
 def traducir_ingles(audio, palabras, wm, sr=16000):
-    """Busca las frases dichas en inglés (detección de idioma de whisper en cada frase), las vuelve a transcribir
-    en inglés y las traduce al español con la IA local. Las palabras en español se reparten en el tiempo de la frase
-    (cada una según su largo). Sin IA local se deja lo que whisper escribió."""
-    if not palabras or wm is None:
+    """Partes del video en otro idioma (inglés u otro) → texto en español.
+    Revisa 1) cada frase que whisper ya escribió y 2) los huecos con voz que quedaron SIN texto (whisper, forzado
+    a español, a veces no escribe nada de lo que se dice en otro idioma). En cada uno detecta el idioma; si no es
+    español, lo transcribe en su idioma y la IA local lo traduce al español (repartido en el tiempo de cada frase).
+    Sin IA local se deja el texto en su idioma original (para corregirlo a mano en Subtítulos)."""
+    if wm is None or not len(audio):
         return palabras
-    frases = _tramos_frase(palabras)
-    ingles = []
-    for n, (i0, i1) in enumerate(frases):
-        a, b = palabras[i0]["i"], palabras[i1]["f"]
-        if b - a < 1.0 or i1 - i0 < 2:   # muy corta: no se puede saber el idioma
-            continue
+    total = len(audio) / sr
+    ws = sorted(palabras, key=lambda x: x["i"])
+    candidatos = []   # (a, b)
+    for i0, i1 in _tramos_frase(ws) if ws else []:
+        a, b = ws[i0]["i"], ws[i1]["f"]
+        if b - a >= 1.0 and i1 - i0 >= 2:
+            candidatos.append((a, b))
+    try:   # huecos sin texto donde sí se oye voz
+        voz, paso = tramos_con_voz(audio, sr)
+        bordes = [0.0] + [x for w in ws for x in (w["i"], w["f"])] + [total]
+        for a, b in zip(bordes[0::2], bordes[1::2]):
+            if b - a < 1.0 or not len(voz):
+                continue
+            i0, i1 = int(a / paso), max(int(a / paso) + 1, int(b / paso))
+            if float(voz[i0:i1].mean()) >= 0.3:
+                while b - a > 28:
+                    candidatos.append((a, a + 28))
+                    a += 27
+                candidatos.append((a, b))
+    except Exception as e:
+        log(f"No pude revisar los huecos sin texto ({e})")
+    candidatos.sort()
+    extranjeros = []   # [a, b, idioma]
+    for n, (a, b) in enumerate(candidatos):
         if n % 5 == 0:
-            Progreso.paso(0.45, "Revisando si hay partes en inglés")
-        _, info = wm.transcribe(audio[int(max(0, a - 0.2) * sr):int((b + 0.2) * sr)], language=None,
+            Progreso.paso(0.45, "Revisando si hay partes en otro idioma")
+        _, info = wm.transcribe(audio[int(max(0, a - 0.2) * sr):int(min(total, b + 0.2) * sr)], language=None,
                                 without_timestamps=True, vad_filter=False)
-        if info.language == "en" and info.language_probability >= 0.75:
-            ingles.append([a, b])
-    if not ingles:
-        return palabras
-    # frases seguidas en inglés: un solo tramo (la traducción queda más natural)
-    tramos = []
-    for a, b in ingles:
-        if tramos and a - tramos[-1][1] < 1.5:
-            tramos[-1][1] = b
+        if info.language != "es" and info.language_probability >= 0.6:
+            extranjeros.append([a, b, info.language])
+    if not extranjeros:
+        return ws
+    tramos = []   # partes seguidas en el mismo idioma: un solo tramo (la traducción queda más natural)
+    for a, b, lg in sorted(extranjeros):
+        if tramos and tramos[-1][2] == lg and a - tramos[-1][1] < 1.5 and b - tramos[-1][0] <= 28:
+            tramos[-1][1] = max(tramos[-1][1], b)
         else:
-            tramos.append([a, b])
-    log(f"{len(tramos)} parte(s) en inglés: se traducen al español")
+            tramos.append([a, b, lg])
+    log(f"{len(tramos)} parte(s) en otro idioma ({', '.join(sorted({IDIOMAS_NOMBRE.get(t[2], t[2]) for t in tramos}))}): "
+        "se pasan al español")
     ia = IA(os.environ.get("OLLAMA_URL", "http://localhost:11434"))
     if not ia.disponible:
-        log("Sin la IA local (Ollama) no puedo traducir las partes en inglés; se queda lo que transcribió whisper")
-        return palabras
-    nuevas = list(palabras)
-    for a, b in tramos:
-        Progreso.paso(0.46, "Traduciendo al español lo que se dice en inglés")
-        segs, _ = wm.transcribe(audio[int(max(0, a - 0.2) * sr):int((b + 0.2) * sr)], language="en",
-                                word_timestamps=True, vad_filter=False, condition_on_previous_text=False)
-        off = max(0, a - 0.2)
-        en = [{"p": w.word.strip(), "i": round(w.start + off, 3), "f": round(w.end + off, 3)}
-              for sg in segs for w in (sg.words or []) if w.word.strip()]
-        if not en:
+        log("Sin la IA local (Ollama) no puedo traducir: esas partes quedan en su idioma para corregirlas a mano")
+    nuevas = list(ws)
+    for a, b, lg in tramos:
+        Progreso.paso(0.46, "Traduciendo al español lo que se dice en otro idioma")
+        off = max(0.0, a - 0.2)
+        segs, _ = wm.transcribe(audio[int(off * sr):int(min(total, b + 0.2) * sr)], language=lg,
+                                word_timestamps=True, vad_filter=True, condition_on_previous_text=False)
+        orig = [{"p": w.word.strip(), "i": round(w.start + off, 3), "f": round(w.end + off, 3)}
+                for sg in segs for w in (sg.words or []) if w.word.strip()]
+        orig = quitar_inventadas(orig)
+        if not orig:
             continue
-        grupos = [en[i0:i1 + 1] for i0, i1 in _tramos_frase(en, max_seg=8.0, pausa=0.5)]
-        textos = [" ".join(x["p"] for x in g) for g in grupos]
-        prompt = ("Traduce al español de México cada frase de esta lista (es la transcripción de un video; "
-                  "conserva nombres propios, puntuación, preguntas y exclamaciones). Devuelve SOLO un JSON "
-                  "{\"traducciones\": [\"...\"]} con exactamente " + str(len(textos)) + " frases, en el mismo orden.\n"
-                  + json.dumps(textos, ensure_ascii=False))
-        try:
-            tr = ia.json(prompt).get("traducciones") or []
-        except Exception as e:
-            log(f"No pude traducir una parte en inglés ({e})")
-            continue
-        if len(tr) != len(grupos):
-            tr = [" ".join(str(x) for x in tr)] if tr else []
-            grupos = [en] if tr else []
-        es = []
-        for g, txt in zip(grupos, tr):
-            pal = str(txt).split()
-            if not pal:
-                continue
-            ga, gb = g[0]["i"], g[-1]["f"]
-            pesos = [len(x) + 1 for x in pal]
-            tot, acc = sum(pesos), 0
-            for w, pw in zip(pal, pesos):
-                i = ga + (gb - ga) * acc / tot
-                acc += pw
-                es.append({"p": w, "i": round(i, 3), "f": round(ga + (gb - ga) * acc / tot - 0.01, 3)})
-        if es:   # cambia lo que whisper escribió en ese rato por la traducción
-            nuevas = [x for x in nuevas if not (a - 0.05 <= x["i"] < b + 0.05)] + es
-            nuevas.sort(key=lambda x: x["i"])
+        es = orig   # sin IA: el texto en su idioma (mejor que dejar el hueco vacío)
+        if ia.disponible:
+            grupos = [orig[i0:i1 + 1] for i0, i1 in _tramos_frase(orig, max_seg=8.0, pausa=0.5)]
+            textos = [" ".join(x["p"] for x in g) for g in grupos]
+            prompt = (f"Traduce al español de México cada frase de esta lista (está en {IDIOMAS_NOMBRE.get(lg, lg)}; "
+                      "es la transcripción de un video; conserva nombres propios, puntuación, preguntas y "
+                      "exclamaciones). Devuelve SOLO un JSON {\"traducciones\": [\"...\"]} con exactamente "
+                      + str(len(textos)) + " frases, en el mismo orden.\n" + json.dumps(textos, ensure_ascii=False))
+            try:
+                tr = ia.json(prompt).get("traducciones") or []
+            except Exception as e:
+                log(f"No pude traducir una parte en {IDIOMAS_NOMBRE.get(lg, lg)} ({e})")
+                tr = []
+            if tr and len(tr) != len(grupos):
+                tr, grupos = [" ".join(str(x) for x in tr)], [orig]
+            if tr:
+                es = []
+                for g, txt in zip(grupos, tr):
+                    pal = str(txt).split()
+                    if not pal:
+                        continue
+                    ga, gb = g[0]["i"], g[-1]["f"]
+                    pesos = [len(x) + 1 for x in pal]
+                    tot, acc = sum(pesos), 0
+                    for w, pw in zip(pal, pesos):
+                        i = ga + (gb - ga) * acc / tot
+                        acc += pw
+                        es.append({"p": w, "i": round(i, 3), "f": round(ga + (gb - ga) * acc / tot - 0.01, 3)})
+        # cambia lo que whisper escribió en ese rato (o el hueco vacío) por el texto en español
+        ra, rb = min(a, orig[0]["i"]), max(b, orig[-1]["f"])
+        nuevas = [x for x in nuevas if not (ra - 0.05 <= x["i"] < rb + 0.05)] + es
+        nuevas.sort(key=lambda x: x["i"])
     return nuevas
 
 
@@ -2435,9 +2463,9 @@ def cmd_convertir(args):
 
 
 try:
-    VERSION = "2026-12-11 v" + (BASE / "version.txt").read_text(encoding="utf-8-sig").strip()
+    VERSION = "2026-12-15 v" + (BASE / "version.txt").read_text(encoding="utf-8-sig").strip()
 except OSError:
-    VERSION = "2026-12-11 v1.18.1"
+    VERSION = "2026-12-15 v1.18.2"
 
 # Imágenes automáticas: al analizar ya NO se buscan imágenes en internet (el video se arma igual, sin fotos).
 # Las imágenes se agregan después a mano en la pestaña Edición («Agregar imagen aquí», buscar o subir).
