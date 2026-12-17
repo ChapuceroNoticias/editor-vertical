@@ -2463,9 +2463,9 @@ def cmd_convertir(args):
 
 
 try:
-    VERSION = "2026-12-15 v" + (BASE / "version.txt").read_text(encoding="utf-8-sig").strip()
+    VERSION = "2026-12-17 v" + (BASE / "version.txt").read_text(encoding="utf-8-sig").strip()
 except OSError:
-    VERSION = "2026-12-15 v1.18.2"
+    VERSION = "2026-12-17 v1.18.3"
 
 # Imágenes automáticas: al analizar ya NO se buscan imágenes en internet (el video se arma igual, sin fotos).
 # Las imágenes se agregan después a mano en la pestaña Edición («Agregar imagen aquí», buscar o subir).
@@ -5258,8 +5258,8 @@ def cmd_render(args):
     if TRAMO or getattr(args, "previa", False) or not salida:
         return salida
     plan = cargar_json(Path(args.trabajo.strip()) / "plan.json")
-    if not qr_disponible(plan) or not plan.get("publicidad_qr", True):
-        log(f"Publicidad QR omitida: plantilla={plan.get('plantilla')}, activo={plan.get('publicidad_qr', True)}")
+    if not qr_disponible(plan) or not plan.get("publicidad_qr", False):
+        log(f"Publicidad QR omitida: plantilla={plan.get('plantilla')}, activo={plan.get('publicidad_qr', False)}")
         return salida
     salida = Path(salida)
     datos = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,duration:format=duration", "-of", "json", str(salida)]))

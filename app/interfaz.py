@@ -1628,7 +1628,7 @@ def datos_edicion(t):
         not vp.exists() or bool(ed.cargar_json(vp).get("provisional"))
         or (Path(t) / "plan.json").stat().st_mtime > vp.stat().st_mtime + 1)
     return {"titulo": plan.get("titulo", ""), "momentos": momentos, "cortes_manuales": manuales, "version": ed.VERSION,
-            "publicidad_qr": plan.get("publicidad_qr", True), "qr_disponible": ed.qr_disponible(plan),
+            "publicidad_qr": plan.get("publicidad_qr", False), "qr_disponible": ed.qr_disponible(plan),
             "previa_vieja": previa_vieja, "render": estado_render_edicion(t),
             "titulo_fin": plan.get("titulo_fin") if estilo_de(plan) == "motivacional" and plan.get("titulo")
             and not ed.estilo_motivacional().es_gaby(plantilla(plan)) else None,   # «Tiktoks Gaby»: el título va todo el video
@@ -2590,7 +2590,7 @@ def datos_subtitulos(t):
             elif not diseno or diseno[-1][1] != lay:
                 diseno.append([te, lay])
     return {
-        "publicidad_qr": plan.get("publicidad_qr", True), "qr_disponible": ed.qr_disponible(plan),
+        "publicidad_qr": plan.get("publicidad_qr", False), "qr_disponible": ed.qr_disponible(plan),
         "grupos": grupos, "modo": modo, "transcripcion_pendiente": bool(plan.get("transcripcion_pendiente")), "diseno": diseno, "areas": areas,
         # con qué tramos quitados se calcularon estos tiempos (si cambian en Edición, la pestaña se pone al día)
         "cortes": [{"inicio": c["inicio"], "fin": c["fin"], **({"manual": True} if c.get("manual") else {})} for c in cs],

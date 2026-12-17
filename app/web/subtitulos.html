@@ -150,7 +150,7 @@
 <body>
 <div class="app">
   <div class="izq">
-    <div id="qr_solo_bar" hidden><label><input type="checkbox" id="qr_solo_activo" checked> Publicidad QR</label></div>
+    <div id="qr_solo_bar" hidden><label><input type="checkbox" id="qr_solo_activo"> Publicidad QR</label></div>
     <div class="pantalla" id="pantalla">
       <video id="video" controls playsinline preload="auto"></video>
       <canvas id="armado"></canvas>
@@ -578,7 +578,7 @@ const qrSubImagen = new Image();
 qrSubImagen.src = "/edi/qr_imagen?v=1.14.5";
 function sincronizarQRSolo() {
   $("qr_solo_bar").hidden = REVISOR || !D || !D.solo || !D.qr_disponible;
-  if (D && !$("qr_solo_activo").disabled) $("qr_solo_activo").checked = D.publicidad_qr !== false;
+  if (D && !$("qr_solo_activo").disabled) $("qr_solo_activo").checked = D.publicidad_qr === true;
 }
 $("qr_solo_activo").onchange = async () => {
   const b = $("qr_solo_activo"), activo = b.checked;

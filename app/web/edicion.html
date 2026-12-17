@@ -599,7 +599,7 @@
     <canvas id="previa" width="540" height="960"></canvas>
     <!-- debajo de la vista previa -->
     <div class="previa_acciones">
-      <label id="qr_label" hidden><input type="checkbox" id="qr_activo" checked> Publicidad QR</label>
+      <label id="qr_label" hidden><input type="checkbox" id="qr_activo"> Publicidad QR</label>
       <button class="btn" id="b_captura" hidden title="Descarga a tu PC una imagen del video (calidad completa) en el cursor">📷 Tomar captura</button>
     </div>
   </div>
@@ -3153,12 +3153,12 @@ async function enviar(url, cuerpo, msg) {
 function sincronizarControlesPrevia() {
   if (!X || !$("qr_label") || !$("b_captura")) return;
   $("qr_label").hidden = !X.qr_disponible;
-  $("qr_activo").checked = X.publicidad_qr !== false;
+  $("qr_activo").checked = X.publicidad_qr === true;
   $("b_captura").hidden = !(X.estilo === "motivacional" || /motivacional/i.test(X.plantilla_nombre || "") || ["chapucero_vertical","clips_fuera","clips_lengua"].includes(X.plantilla_nombre));
   $("qr_activo").onchange = async () => {
     const activo = $("qr_activo").checked;
     const r = await enviar("/edi/qr", {t:T,activo}, "Publicidad QR actualizada");
-    if (!r || r.ok === false) $("qr_activo").checked = X.publicidad_qr !== false;
+    if (!r || r.ok === false) $("qr_activo").checked = X.publicidad_qr === true;
   };
 }
 async function recargar() {
