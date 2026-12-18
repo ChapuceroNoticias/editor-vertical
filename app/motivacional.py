@@ -42,6 +42,65 @@ def fin_oracion(palabra):
 # ----------------------------------------------------------------------------
 # Rostro
 # ----------------------------------------------------------------------------
+def elegir_presentador(muestras, src_w, centro=False):
+    """De todas las caras de cada muestra [(t, [[cx, cy, w, h], ...])], sigue a la PERSONA que conduce (Yair, Nacho,
+    Gaby) y no a la foto de un personaje que ponen atrás: agrupa las caras por lugar y gana el grupo que sale en
+    más muestras y que se mueve (una foto se queda quieta y suele salir solo un rato). En cada muestra se toma la cara
+    de ese grupo (o la más cercana a donde iba la persona); si no está, esa muestra se salta (se interpola)."""
+    con = [(t, cs) for t, cs in muestras if cs]
+    if not con:
+        return []
+    if all(len(cs) == 1 for _, cs in con):   # una sola cara siempre: como antes
+        return [[t, *cs[0]] for t, cs in con]
+    grupos = []   # {"cx", "cy", "h", "n", "miembros": [(t, cara)]}
+    for t, cs in con:
+        for c in cs:
+            g = next((g for g in grupos if abs(c[0] - g["cx"]) < 0.9 * g["h"] and abs(c[1] - g["cy"]) < 0.9 * g["h"]
+                      and 0.6 < c[3] / g["h"] < 1.65), None)
+            if g is None:
+                grupos.append({"cx": c[0], "cy": c[1], "h": c[3], "n": 0, "miembros": []})
+                g = grupos[-1]
+            g["miembros"].append((t, c))
+            g["n"] += 1
+            k = len(g["miembros"])   # el centro del grupo sigue despacio a sus caras
+            g["cx"] += (c[0] - g["cx"]) / k
+            g["cy"] += (c[1] - g["cy"]) / k
+            g["h"] += (c[3] - g["h"]) / k
+    n_muestras = len(con)
+
+    def puntaje(g):
+        presencia = len({t for t, _ in g["miembros"]}) / n_muestras
+        ms = sorted(g["miembros"])
+        saltos = [(abs(b[1][0] - a[1][0]) + abs(b[1][1] - a[1][1])) / max(1.0, a[1][3])
+                  for a, b in zip(ms, ms[1:]) if b[0] - a[0] < 1.6]
+        mov = float(np.median(saltos)) if saltos else 0.0
+        vivo = 0.45 + 0.55 * min(1.0, mov / 0.02)   # una foto: ~0 de movimiento
+        p = presencia * vivo
+        if centro:
+            d = min(1.0, abs(g["cx"] - src_w / 2) / (src_w / 2))
+            p *= (1 - d) ** 2
+        return p
+    elegido = max(grupos, key=puntaje)
+    if len(grupos) > 1:
+        ed.log(f"Encuadre: {len(grupos)} caras distintas en el video; sigo a la persona "
+               f"(está en {len({t for t, _ in elegido['miembros']})} de {n_muestras} muestras)")
+    por_t = {}
+    for t, c in elegido["miembros"]:
+        if t not in por_t or c[3] > por_t[t][3]:
+            por_t[t] = c
+    puntos, ult = [], None
+    for t, cs in con:
+        c = por_t.get(t)
+        if c is None and ult is not None:   # la persona no salió en su grupo: la cara más cerca de donde iba
+            cerca = min(cs, key=lambda x: abs(x[0] - ult[0]) + abs(x[1] - ult[1]))
+            if abs(cerca[0] - ult[0]) < 0.7 * ult[3] and abs(cerca[1] - ult[1]) < 0.7 * ult[3]:
+                c = cerca
+        if c is not None:
+            puntos.append([t, *c])
+            ult = c
+    return puntos
+
+
 def pista_rostro(video, info, cada=0.5, centro=False):
     """Posición de la cara cada 'cada' segundos, muy suavizada (el encuadre casi no se mueve).
     centro=True: prefiere la cara más al centro («Tiktoks Gaby»: la conductora va al centro)."""
@@ -49,7 +108,7 @@ def pista_rostro(video, info, cada=0.5, centro=False):
     cap = cv2.VideoCapture(str(video))
     fps = info["fps"]
     paso = max(1, int(round(fps * cada)))
-    puntos, idx = [], 0
+    muestras, idx = [], 0
     total = info["cuadros"] or 1
     while True:
         if idx % paso == 0:
@@ -57,17 +116,17 @@ def pista_rostro(video, info, cada=0.5, centro=False):
             if not ok:
                 break
             esc = 960 / fr.shape[1]
-            c = det.mayor(cv2.resize(fr, None, fx=esc, fy=esc), centro)
-            if c and c[3] > 0.08 * fr.shape[0] * esc:
-                x, y, w, h = [v / esc for v in c]
-                puntos.append([idx / fps, x + w / 2, y + h / 2, w, h])
-            if len(puntos) % 20 == 0:
+            caras = [[v / esc for v in c] for c in det.todas(cv2.resize(fr, None, fx=esc, fy=esc))
+                     if c[3] > 0.08 * fr.shape[0] * esc]
+            muestras.append((idx / fps, [[x + w / 2, y + h / 2, w, h] for x, y, w, h in caras]))
+            if len(muestras) % 20 == 0:
                 ed.Progreso.paso(0.18 * idx / total, "Buscando la cara")
         else:
             if not cap.grab():
                 break
         idx += 1
     cap.release()
+    puntos = elegir_presentador(muestras, info["ancho"], centro)
     if not puntos:
         W, H = info["ancho"], info["alto"]
         return [[0.0, W / 2, H * 0.35, H * 0.25, H * 0.33]]

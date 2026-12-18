@@ -277,6 +277,17 @@ class DetectorCara:
             log("YuNet no disponible, uso Haar (menos preciso)")
             self.haar = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
 
+    def todas(self, img):
+        """Todas las caras del cuadro: [[x, y, w, h], ...] (para elegir a la persona y no una foto de atrás)."""
+        if img is None or img.size == 0:
+            return []
+        if self.yunet is not None:
+            self.yunet.setInputSize((img.shape[1], img.shape[0]))
+            _, caras = self.yunet.detect(img)
+            return [] if caras is None else [[float(c[0]), float(c[1]), float(c[2]), float(c[3])] for c in caras]
+        g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        return [[float(v) for v in c] for c in self.haar.detectMultiScale(g, 1.1, 5, minSize=(60, 60))]
+
     def mayor(self, img, centro=False):
         """Devuelve [x, y, w, h] de la cara más grande o None. centro=True: la que está más al centro gana aunque
         haya otra más grande a un lado (p. ej. la conductora al centro y una foto de otra persona atrás)."""
@@ -2463,9 +2474,9 @@ def cmd_convertir(args):
 
 
 try:
-    VERSION = "2026-12-17 v" + (BASE / "version.txt").read_text(encoding="utf-8-sig").strip()
+    VERSION = "2026-12-18 v" + (BASE / "version.txt").read_text(encoding="utf-8-sig").strip()
 except OSError:
-    VERSION = "2026-12-17 v1.18.3"
+    VERSION = "2026-12-18 v1.18.4"
 
 # Imágenes automáticas: al analizar ya NO se buscan imágenes en internet (el video se arma igual, sin fotos).
 # Las imágenes se agregan después a mano en la pestaña Edición («Agregar imagen aquí», buscar o subir).
