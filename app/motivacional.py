@@ -55,8 +55,10 @@ def elegir_presentador(muestras, src_w, centro=False):
     grupos = []   # {"cx", "cy", "h", "n", "miembros": [(t, cara)]}
     for t, cs in con:
         for c in cs:
-            g = next((g for g in grupos if abs(c[0] - g["cx"]) < 0.9 * g["h"] and abs(c[1] - g["cy"]) < 0.9 * g["h"]
-                      and 0.6 < c[3] / g["h"] < 1.65), None)
+            # el más cercano que esté a menos de ~media cara (la foto de atrás suele estar pegada a la persona)
+            cerca = [g for g in grupos if abs(c[0] - g["cx"]) < 0.45 * g["h"] and abs(c[1] - g["cy"]) < 0.4 * g["h"]
+                     and 0.7 < c[3] / g["h"] < 1.4]
+            g = min(cerca, key=lambda g: abs(c[0] - g["cx"]) + abs(c[1] - g["cy"])) if cerca else None
             if g is None:
                 grupos.append({"cx": c[0], "cy": c[1], "h": c[3], "n": 0, "miembros": []})
                 g = grupos[-1]
@@ -84,16 +86,17 @@ def elegir_presentador(muestras, src_w, centro=False):
     if len(grupos) > 1:
         ed.log(f"Encuadre: {len(grupos)} caras distintas en el video; sigo a la persona "
                f"(está en {len({t for t, _ in elegido['miembros']})} de {n_muestras} muestras)")
-    por_t = {}
+    por_t = {}   # si en una muestra hay dos caras del grupo, la más cercana al centro del grupo
+    dist = lambda c: abs(c[0] - elegido["cx"]) + abs(c[1] - elegido["cy"])
     for t, c in elegido["miembros"]:
-        if t not in por_t or c[3] > por_t[t][3]:
+        if t not in por_t or dist(c) < dist(por_t[t]):
             por_t[t] = c
     puntos, ult = [], None
     for t, cs in con:
         c = por_t.get(t)
         if c is None and ult is not None:   # la persona no salió en su grupo: la cara más cerca de donde iba
             cerca = min(cs, key=lambda x: abs(x[0] - ult[0]) + abs(x[1] - ult[1]))
-            if abs(cerca[0] - ult[0]) < 0.7 * ult[3] and abs(cerca[1] - ult[1]) < 0.7 * ult[3]:
+            if abs(cerca[0] - ult[0]) < 0.4 * ult[3] and abs(cerca[1] - ult[1]) < 0.35 * ult[3]:
                 c = cerca
         if c is not None:
             puntos.append([t, *c])

@@ -2476,7 +2476,7 @@ def cmd_convertir(args):
 try:
     VERSION = "2026-12-18 v" + (BASE / "version.txt").read_text(encoding="utf-8-sig").strip()
 except OSError:
-    VERSION = "2026-12-18 v1.18.4"
+    VERSION = "2026-12-18 v1.18.5"
 
 # Imágenes automáticas: al analizar ya NO se buscan imágenes en internet (el video se arma igual, sin fotos).
 # Las imágenes se agregan después a mano en la pestaña Edición («Agregar imagen aquí», buscar o subir).
