@@ -1924,13 +1924,83 @@ def limpiar_transcripcion(palabras):
     return out
 
 
+# palabras comunes que whisper escribe con mayúscula solo porque le puso un punto antes (no son nombres)
+COMUNES_MINUSCULA = set("""a al ante bajo con contra de del desde durante en entre hacia hasta mediante para por segun
+sin sobre tras y e o u ni que pero sino aunque porque pues entonces como cuando donde mientras si no ya tambien tampoco
+el la los las lo un una unos unas este esta estos estas ese esa esos esas eso esto aquel aquella aqui ahi alli asi muy
+mas menos todo toda todos todas nada algo alguien nadie se le les me te nos su sus mi mis tu tus es son fue era hay va
+van esta estan tiene tienen dijo dice digo luego ahora despues antes nunca siempre bueno claro oye mira""".split())
+CONECTORES_NOMBRE = {"de", "del", "la", "las", "los"}
+
+
+def _base(w):
+    return re.sub(r"[^a-záéíóúüñ]", "", str(w).lower()).translate(str.maketrans("áéíóúü", "aeiouu"))
+
+
+def es_nombre(w):
+    """Palabra que parece parte de un nombre propio: con mayúscula y no es una palabra común."""
+    t = re.sub(r"^[¿¡\"'(«]+", "", str(w))
+    return bool(t[:1].isupper()) and _base(t) not in COMUNES_MINUSCULA and len(_base(t)) > 1
+
+
+def pulir_puntuacion(palabras):
+    """Quita los puntos que whisper pone entre palabras sueltas («Nada. Que. Se.») cuando no hay pausa: en el
+    subtítulo parecía que cada palabra era una oración. Un punto se queda si hay pausa o la oración tiene 3+
+    palabras. Si la palabra siguiente es común y quedó con mayúscula por ese punto, va en minúscula."""
+    out = [dict(w) for w in palabras]
+    largo = 0   # palabras desde el último fin de oración
+    for k, w in enumerate(out):
+        largo += 1
+        t = w["p"]
+        if k + 1 >= len(out) or not re.search(r"[^.]\.$", t):
+            if re.search(r"[.!?…]$", t):
+                largo = 0
+            continue
+        sig = out[k + 1]
+        pausa = sig["i"] - w["f"]
+        if largo <= 2 and pausa < 0.30:
+            w["p"] = t[:-1]
+            if sig["p"][:1].isupper() and _base(sig["p"]) in COMUNES_MINUSCULA:
+                sig["p"] = sig["p"][:1].lower() + sig["p"][1:]
+            continue   # la oración sigue
+        largo = 0
+    return out
+
+
 def agrupar_subtitulos(palabras, cfg):
+    """Subtítulos de hasta max_palabras: corta en pausas y en la puntuación, pero no deja una palabra sola por una
+    coma o un punto sin pausa, y no parte un nombre propio («Claudia Sheinbaum Pardo», «Ana de la Rosa»)."""
+    palabras = pulir_puntuacion(palabras)
+    maxp = cfg["max_palabras"]
     grupos, actual = [], []
-    for p in palabras:
+
+    def en_nombre(a, b):   # la palabra b sigue el nombre que trae a
+        if re.search(r"[.,;:!?…]$", a["p"]):
+            return False
+        return es_nombre(a["p"]) and (es_nombre(b["p"]) or _base(b["p"]) in CONECTORES_NOMBRE)
+
+    for n, p in enumerate(palabras):
         if actual:
             pausa = p["i"] - actual[-1]["f"]
-            fin_frase = re.search(r"[.,;:!?]$", actual[-1]["p"])
-            if len(actual) >= cfg["max_palabras"] or pausa > cfg["pausa_corte_seg"] or fin_frase:
+            ult = actual[-1]["p"]
+            fin_frase = re.search(r"[.!?…]$", ult) or (re.search(r"[,;:]$", ult) and (len(actual) >= 2 or pausa > 0.25))
+            if fin_frase and len(actual) == 1 and pausa < 0.12 and not re.search(r"[!?…]$", ult):
+                fin_frase = False   # una sola palabra con punto y sin pausa: sigue en el mismo subtítulo
+            lleno = len(actual) >= maxp
+            if lleno and not fin_frase and pausa <= cfg["pausa_corte_seg"] and en_nombre(actual[-1], p):
+                # va en medio de un nombre: pasa el nombre completo al siguiente subtítulo (o, si todo el
+                # subtítulo es el nombre, deja que crezca hasta 3 palabras más)
+                ini = len(actual) - 1
+                while ini > 0 and en_nombre(actual[ini - 1], actual[ini]) and not (
+                        _base(actual[ini - 1]["p"]) in CONECTORES_NOMBRE and not es_nombre(actual[ini - 2]["p"] if ini >= 2 else "")):
+                    ini -= 1
+                if ini > 0:
+                    grupos.append(actual[:ini])
+                    actual = actual[ini:]
+                    lleno = False
+                elif len(actual) < maxp + 3:
+                    lleno = False
+            if lleno or pausa > cfg["pausa_corte_seg"] or fin_frase:
                 grupos.append(actual)
                 actual = []
         actual.append(p)
@@ -2474,9 +2544,9 @@ def cmd_convertir(args):
 
 
 try:
-    VERSION = "2026-12-18 v" + (BASE / "version.txt").read_text(encoding="utf-8-sig").strip()
+    VERSION = "2026-12-22 v" + (BASE / "version.txt").read_text(encoding="utf-8-sig").strip()
 except OSError:
-    VERSION = "2026-12-18 v1.18.5"
+    VERSION = "2026-12-22 v1.18.6"
 
 # Imágenes automáticas: al analizar ya NO se buscan imágenes en internet (el video se arma igual, sin fotos).
 # Las imágenes se agregan después a mano en la pestaña Edición («Agregar imagen aquí», buscar o subir).
